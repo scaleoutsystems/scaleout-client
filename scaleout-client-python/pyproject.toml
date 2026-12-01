@@ -1,6 +1,6 @@
 [project]
 name = "scaleout"
-version = "1.2.0"
+version = "1.3.0"
 description = "A client library for the Scaleout Edge"
 authors = [{ name = "Scaleout Systems AB" }]
 requires-python = ">=3.11, <3.14"
@@ -8,10 +8,10 @@ readme = "README.rst"
 license = "Apache-2.0"
 dependencies = [
     "psutil",
-    "scaleoututil==1.2.0",
-    "click==8.5.0",
+    "scaleoututil==1.3.0",
+    "click==8.5.1",
     "urllib3>=2.8.0",
-    "filelock>=4.0.9",
+    "filelock>=4.3.1",
 ]
 
 [project.urls]
@@ -21,7 +21,6 @@ Documentation = "https://docs.scaleoutsystems.com/en/latest/"
 [project.optional-dependencies]
 test = [
     "pytest==9.2.0",
-    "pytest-cov>=7.1.0",
     "responses>=0.26.3",
 ]
 
@@ -37,4 +36,4 @@ scaleoututil = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["scaleout", "tests"]
-addopts = "--doctest-modules --cov=scaleout-core --cov-report=term-missing --cov-report=xml --cov-report=html"
+addopts = "--doctest-modules"

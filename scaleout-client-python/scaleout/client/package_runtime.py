@@ -6,9 +6,11 @@ import time
 from typing import Optional
 
 import requests
+from filelock import FileLock
 
-from scaleoututil.config import SCALEOUT_ARCHIVE_DIR, SCALEOUT_AUTH_SCHEME, SCALEOUT_CONNECT_API_SECURE, SCALEOUT_PACKAGE_EXTRACT_DIR
+from scaleoututil.config import SCALEOUT_ARCHIVE_DIR, SCALEOUT_AUTH_SCHEME, SCALEOUT_PACKAGE_EXTRACT_DIR
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleoututil.utils.environment import get_executable_path_from_venv_path
 from scaleoututil.utils.http_status_codes import HTTP_STATUS_NO_CONTENT, HTTP_STATUS_OK
 from scaleoututil.utils.checksum import sha
@@ -81,8 +83,9 @@ def get_compute_package_dir_path() -> str:
 
 
 class PackageRuntime:
-    def __init__(self, package_path: str = None, archive_path: str = None) -> None:
+    def __init__(self, package_path: str = None, archive_path: str = None, tls_settings: Optional[TlsSettings] = None) -> None:
         """Initialize the PackageRuntime."""
+        self.tls_settings = tls_settings or TlsSettings.for_edge_client()
         self.pkg_path = package_path
         self.tar_path = archive_path or os.path.join(os.getcwd(), SCALEOUT_ARCHIVE_DIR)
         os.makedirs(self.tar_path, exist_ok=True)
@@ -112,7 +115,7 @@ class PackageRuntime:
         try:
             url = f"{url}/api/v1/packages/download?name={name}" if name else f"{url}/api/v1/packages/download"
             with requests.get(
-                url, stream=True, timeout=REQUEST_TIMEOUT, headers={"Authorization": f"{SCALEOUT_AUTH_SCHEME} {token}"}, verify=SCALEOUT_CONNECT_API_SECURE
+                url, stream=True, timeout=REQUEST_TIMEOUT, headers={"Authorization": f"{SCALEOUT_AUTH_SCHEME} {token}"}, **self.tls_settings.requests_kwargs()
             ) as r:
                 if HTTP_STATUS_OK <= r.status_code < HTTP_STATUS_NO_CONTENT:
                     params = parse_header(r.headers.get("Content-Disposition", ""))[-1]
@@ -131,7 +134,8 @@ class PackageRuntime:
                     ScaleoutLogger().error(f"Failed to download package: {r.status_code} {r.reason}")
                     return False
         except Exception as e:
-            ScaleoutLogger().error(f"Unknown error downloading package: {e}")
+            if not self.tls_settings.report_certificate_error(e, url):
+                ScaleoutLogger().error(f"Unknown error downloading package: {e}")
             return False
 
     def _fetch_package_checksum(self, url: str, token: str) -> bool:
@@ -146,7 +150,7 @@ class PackageRuntime:
         try:
             path = f"{url}/api/v1/packages/checksum?name={self.pkg_name}"
             with requests.get(
-                path, timeout=REQUEST_TIMEOUT, headers={"Authorization": f"{SCALEOUT_AUTH_SCHEME} {token}"}, verify=SCALEOUT_CONNECT_API_SECURE
+                path, timeout=REQUEST_TIMEOUT, headers={"Authorization": f"{SCALEOUT_AUTH_SCHEME} {token}"}, **self.tls_settings.requests_kwargs()
             ) as r:
                 if HTTP_STATUS_OK <= r.status_code < HTTP_STATUS_NO_CONTENT:
                     data = r.json()
@@ -261,35 +265,40 @@ class PackageRuntime:
         :param clear_untracked: If True, remove files in the package directory
             that are not present in the freshly extracted archive.
         """
-        do_download = True
-        if pkg_name and os.path.exists(os.path.join(self.tar_path, pkg_name)):
-            # Package already exists
-            ScaleoutLogger().info(f"Compute package {pkg_name} already exists in {self.tar_path}.")
-            self.pkg_name = pkg_name
-            if validate:
-                result = self.validate_compute_package(url, token)
-                if not result:
-                    ScaleoutLogger().warning("Already downloaded compute package failed validation.")
+        # Clients that share a working directory, e.g. several started in one
+        # process, share the archive and package directories. The lock keeps one
+        # client from rewriting the archive or package while another validates
+        # or unpacks it.
+        with FileLock(os.path.join(self.tar_path, ".package.lock")):
+            do_download = True
+            if pkg_name and os.path.exists(os.path.join(self.tar_path, pkg_name)):
+                # Package already exists
+                ScaleoutLogger().info(f"Compute package {pkg_name} already exists in {self.tar_path}.")
+                self.pkg_name = pkg_name
+                if validate:
+                    result = self.validate_compute_package(url, token)
+                    if not result:
+                        ScaleoutLogger().warning("Already downloaded compute package failed validation.")
+                    else:
+                        ScaleoutLogger().info("Already downloaded compute package passed validation.")
+                        do_download = False
                 else:
-                    ScaleoutLogger().info("Already downloaded compute package passed validation.")
+                    ScaleoutLogger().info("Skipping validation of already downloaded compute package.")
                     do_download = False
-            else:
-                ScaleoutLogger().info("Skipping validation of already downloaded compute package.")
-                do_download = False
 
-        if do_download:
-            result = self._download_compute_package(url, token, pkg_name)
-            if not result:
-                ScaleoutLogger().error("Could not download compute package")
-                return False
-
-            if validate:
-                result = self.validate_compute_package(url, token)
+            if do_download:
+                result = self._download_compute_package(url, token, pkg_name)
                 if not result:
-                    ScaleoutLogger().error("Could not validate compute package")
+                    ScaleoutLogger().error("Could not download compute package")
                     return False
 
-        path = self._unpack_compute_package(clear_untracked=clear_untracked)
+                if validate:
+                    result = self.validate_compute_package(url, token)
+                    if not result:
+                        ScaleoutLogger().error("Could not validate compute package")
+                        return False
+
+            path = self._unpack_compute_package(clear_untracked=clear_untracked)
 
         if not path:
             ScaleoutLogger().error("Could not unpack compute package")
@@ -316,9 +325,6 @@ class PackageRuntime:
             ScaleoutLogger().error(f"Configuration file {os.path.join(self._target_path, self._target_name)} not found or is empty.")
             return False
         return True
-
-    def run_startup(self, *args, **kwargs):
-        raise NotImplementedError("The start method should be implemented in subclasses.")
 
     def init_runtime(self) -> bool:
         raise NotImplementedError("The init_runtime should be implemented in subclasses.")
@@ -369,6 +375,8 @@ def restart_with_venv_and_package(venv_path=None):
             if client_idx != start_idx - 1:
                 ScaleoutLogger().warning("Unexpected arguments between 'client' and 'start'. These will be ignored.")
             args_after_start_list = args_list[start_idx + 1 :]
+            # Top-level options, such as --tls-ca, come before "client".
+            top_level_args_list = args_list[1:client_idx]
         except ValueError:
             raise RuntimeError("Invalid command line arguments for restarting the client.")
     else:
@@ -392,5 +400,5 @@ def restart_with_venv_and_package(venv_path=None):
     ScaleoutLogger().info(f"Restarting with interpreter: {venv_python}")
     ScaleoutLogger().info("Restarting in 2 seconds...")
     time.sleep(2)
-    os.execve(venv_python, [venv_python, "-m", "scaleout", "client", "start"] + args_after_start_list, env)  # noqa: S606
+    os.execve(venv_python, [venv_python, "-m", "scaleout"] + top_level_args_list + ["client", "start"] + args_after_start_list, env)  # noqa: S606
     # This line will never be reached, as os.execve replaces the current process with a new one.

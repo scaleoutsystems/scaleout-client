@@ -57,13 +57,16 @@ def save_parameters(model: nn.Module) -> ScaleoutModel:
     return ScaleoutModel.from_training_model(parameters_np, helper)
 
 
-def load_parameters(model, scaleout_model: ScaleoutModel) -> None:
-    """Load model parameters from ScaleoutModel and populate model.
+def load_parameters_into(model: nn.Module, scaleout_model: ScaleoutModel) -> None:
+    """Load model parameters from ScaleoutModel into an existing model.
 
+    The model is updated in place, so a model wrapped by the privacy engine
+    keeps its wrapper.
+
+    :param model: The model to load the parameters into.
+    :type model: torch.nn.Module
     :param scaleout_model: The ScaleoutModel containing the model parameters.
     :type scaleout_model: ScaleoutModel
-    :return: The loaded model.
-    :rtype: torch.nn.Module
     """
 
     parameters_np = scaleout_model.get_training_model(helper)

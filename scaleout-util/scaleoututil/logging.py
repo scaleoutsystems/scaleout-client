@@ -3,6 +3,8 @@ import logging
 import os
 import sys
 
+from scaleoututil.config import SCALEOUT_LOG_CONSOLE
+
 
 class ScaleoutLogger:
     """A simple logger wrapper for Scaleout."""
@@ -23,7 +25,7 @@ class ScaleoutLogger:
         # Check if logging should be enabled (for CLI tools or explicit opt-in)
         # Default to WARNING for library usage, can be overridden by environment variable
         log_level_str = os.environ.get("SCALEOUT_LOG_LEVEL", "WARNING").upper()
-        enable_console = os.environ.get("SCALEOUT_LOG_CONSOLE", "false").lower() == "true"
+        enable_console = SCALEOUT_LOG_CONSOLE
 
         # If no handlers exist, add appropriate handler
         if not self.logger.handlers:

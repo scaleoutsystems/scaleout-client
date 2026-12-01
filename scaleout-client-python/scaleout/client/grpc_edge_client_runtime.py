@@ -55,11 +55,11 @@ from scaleoututil.config import (
     SCALEOUT_CLIENT_SEND_TELEMETRY,
     SCALEOUT_CLIENT_STATUS_REPORTING,
     SCALEOUT_CLIENT_TASK_POLLING_INTERVAL,
-    SCALEOUT_CONNECT_API_SECURE,
     SCALEOUT_GRACEFUL_CLIENT_CONNECTION,
 )
 from scaleoututil.grpc.tasktype import TaskType
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleoututil.utils.http_status_codes import (
     HTTP_STATUS_BAD_REQUEST,
     HTTP_STATUS_NOT_ACCEPTABLE,
@@ -108,9 +108,10 @@ _DEFAULT_PRIORITY_CLASSES: list[PriorityClass] = [
 class GrpcEdgeClientRuntime(EdgeClientRuntime):
     """gRPC-backed runtime: connection, task dispatch, and run loop."""
 
-    def __init__(self) -> None:
-        """Initialize the runtime"""
+    def __init__(self, tls_settings: Optional[TlsSettings] = None) -> None:
+        """Initialize the runtime. ``tls_settings`` defaults to ``TlsSettings.for_edge_client()``."""
         self._client = None
+        self.tls_settings = tls_settings or TlsSettings.for_edge_client()
 
         self.grpc_handler: Optional[GrpcHandler] = None
         self._login: Optional[Login] = None
@@ -166,7 +167,7 @@ class GrpcEdgeClientRuntime(EdgeClientRuntime):
     def _init_login(self, token: str, url: str) -> None:
         """Initialise Login with the provided credential (enrollment, client_refresh, or admin token)."""
         if self._login is None:
-            self._login = Login(server_url=url, credential=token)
+            self._login = Login(server_url=url, credential=token, tls_settings=self.tls_settings)
 
     # -- connection ------------------------------------------------------------
 
@@ -178,13 +179,17 @@ class GrpcEdgeClientRuntime(EdgeClientRuntime):
         token_refresh_callback: Optional[Callable[[str, str, datetime], None]] = None,
     ) -> Tuple[ConnectToApiResult, Any]:
         """Connect to the Scaleout API. Accepts a refresh token, instantiates TokenManager, and uses access token."""
+        self.tls_settings.check_url(url)
         if token:
             self._init_login(token, url)
         try:
             current_token = self.get_access_token()
         except RuntimeError as e:
             ScaleoutLogger().error(f"Connect to Scaleout API - Failed to obtain access token: {e}")
-            ScaleoutLogger().info("Hint: The refresh token may have expired or been revoked. Re-enroll the client to get a new token.")
+            ScaleoutLogger().info(
+                f"Hint: Check that the API URL ({url}) is the deployment the token came from. "
+                "Otherwise the token may have expired or been revoked; re-enroll the client to get a new one."
+            )
             return ConnectToApiResult.UnAuthorized, str(e)
 
         url_endpoint = assemble_endpoint_url(url, "api/v1/clients/add")
@@ -209,9 +214,12 @@ class GrpcEdgeClientRuntime(EdgeClientRuntime):
                     allow_redirects=True,
                     headers={"Authorization": f"{SCALEOUT_AUTH_SCHEME} {current_token}"},
                     timeout=REQUEST_TIMEOUT,
-                    verify=SCALEOUT_CONNECT_API_SECURE,
+                    **self.tls_settings.requests_kwargs(),
                 )
             except Exception as e:
+                # A failed certificate check is permanent: explain it and stop.
+                if self.tls_settings.report_certificate_error(e, url):
+                    return ConnectToApiResult.UnknownError, str(e)
                 # Network error / timeout / connection reset: transient, retry.
                 last_error = str(e)
                 continue
@@ -232,7 +240,9 @@ class GrpcEdgeClientRuntime(EdgeClientRuntime):
                 return ConnectToApiResult.ComputePackageMissing, json_response
 
             if status_code == HTTP_STATUS_UNAUTHORIZED:
-                ScaleoutLogger().error("Connect to Scaleout API - Unauthorized")
+                ScaleoutLogger().error(
+                    f"Connect to Scaleout API - Unauthorized: the token was rejected. Check that the API URL ({url}) is the deployment the token came from."
+                )
                 return ConnectToApiResult.UnAuthorized, "Unauthorized"
 
             if status_code in (HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_NOT_ACCEPTABLE):
@@ -288,7 +298,7 @@ class GrpcEdgeClientRuntime(EdgeClientRuntime):
         if token and url:
             self._init_login(token, url)
         try:
-            self.grpc_handler = GrpcHandler(self, host=config.host, port=config.port, secure=config.secure)
+            self.grpc_handler = GrpcHandler(self, host=config.host, port=config.port, secure=config.secure, tls_settings=self.tls_settings)
 
             self._backend = InMemoryBackend(classes=_DEFAULT_PRIORITY_CLASSES)
             self._routing_adapter = GrpcRoutingTransportAdapter(

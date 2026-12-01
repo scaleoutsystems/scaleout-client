@@ -21,6 +21,7 @@ Emission contract per round:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -361,11 +362,9 @@ class ContinualLearningEvaluator:
                 json.dump(data, f)
             os.replace(tmp_path, path)
         except Exception:
-            try:
+            # Best-effort cleanup only; don't mask the original save failure.
+            with contextlib.suppress(OSError):
                 os.unlink(tmp_path)
-            except OSError:
-                # Best-effort cleanup only; don't mask the original save failure.
-                pass
             raise
 
     def load_state(self, path: str) -> None:

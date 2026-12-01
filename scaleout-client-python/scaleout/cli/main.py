@@ -7,10 +7,12 @@ import requests
 import webbrowser
 import time
 import sys
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
-from scaleout.cli.shared import set_context, get_all_contexts, get_active_context, switch_context, remove_context
+from scaleout.cli.shared import cli_tls_settings, set_context, get_all_contexts, get_active_context, switch_context, remove_context
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_get_ca import find_ca, fingerprint, host_names, pem
+from scaleoututil.tls_settings import TLS_MODE_CHOICES
 
 CONTEXT_SETTINGS = dict(
     # Support -h as a shortcut for --help
@@ -25,12 +27,43 @@ CONTEXT_SETTINGS = dict(
     no_args_is_help=True,
 )
 @click.version_option(VERSION)
+@click.option(
+    "--tls-ca",
+    required=False,
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Path to the CA certificate (PEM) that signed the deployment's certificate, for a self-signed or private CA. "
+    "'scaleout get-ca' can save it. Read from SCALEOUT_TLS_CA_PATH if not given.",
+)
+@click.option(
+    "--tls-mode",
+    required=False,
+    default=None,
+    type=click.Choice(TLS_MODE_CHOICES),
+    help="auto (the default) uses TLS when the deployment does. required uses TLS for every connection and refuses an http:// URL. "
+    "Read from SCALEOUT_TLS_MODE if not given.",
+)
+@click.option(
+    "--tls-cert",
+    required=False,
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Path to a client certificate (PEM), for a deployment that requires one. Read from SCALEOUT_TLS_CERT_PATH if not given.",
+)
+@click.option(
+    "--tls-key",
+    required=False,
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Path to the unencrypted private key (PEM) of --tls-cert. Read from SCALEOUT_TLS_KEY_PATH if not given.",
+)
 @click.pass_context
-def main(ctx):
+def main(ctx, *, tls_ca, tls_mode, tls_cert, tls_key):
     """:param ctx:"""
     # Enable console logging for CLI usage
     ScaleoutLogger().enable_console_logging(logging.INFO)
-    ctx.obj = dict()
+    # Global TLS options, read by every command through cli_tls_settings() or cli_edge_client_tls_settings().
+    ctx.obj = {"tls_ca_path": tls_ca, "tls_cert_path": tls_cert, "tls_key_path": tls_key, "tls_mode": tls_mode}
 
 
 @main.command("login")
@@ -42,10 +75,18 @@ def login(ctx, instance_url):
     # ---- STEP 1: Start login session ----
     init_url = urljoin(instance_url + "/", "api/cli-auth/init")
 
+    tls_settings = cli_tls_settings()
     try:
-        res = requests.post(init_url, timeout=10)
+        tls_settings.check_url(instance_url)
+    except ValueError as e:
+        click.echo(f"❌ {e}", err=True)
+        sys.exit(1)
+
+    try:
+        res = requests.post(init_url, timeout=10, **tls_settings.requests_kwargs())
     except Exception as e:
-        click.echo(f"❌ Failed to reach {instance_url}: {e}", err=True)
+        if not tls_settings.report_certificate_error(e, instance_url):
+            click.echo(f"❌ Failed to reach {instance_url}: {e}", err=True)
         sys.exit(1)
 
     if res.status_code != 200:
@@ -80,6 +121,7 @@ def login(ctx, instance_url):
                 "requestId": request_id,
                 "pollToken": poll_token,
             },
+            **cli_tls_settings().requests_kwargs(),
         )
 
         if poll.status_code != 200:
@@ -103,6 +145,51 @@ def login(ctx, instance_url):
             click.echo(f"✅ Logged in successfully to {host}")
             click.echo("🔐 Refresh token stored. Access tokens will be managed automatically.")
             return
+
+
+@main.command("get-ca")
+@click.argument("url")
+@click.argument("file", type=click.Path(dir_okay=False))
+def get_ca(url, file):
+    """Save the CA certificate to trust for the server at URL to FILE (PEM).
+
+    URL is https://host[:port] or host[:port]. Pass FILE with
+    'scaleout --tls-ca FILE' or SCALEOUT_TLS_CA_PATH. For a self-signed
+    server, the CA certificate is the server's own certificate.
+    """
+    parts = urlsplit(url if "://" in url else f"https://{url}")
+    if parts.scheme != "https" or not parts.hostname:
+        raise click.ClickException(f"Give an https:// URL or host[:port], not {url}")
+    host, port = parts.hostname, parts.port or 443
+    tls_settings = cli_tls_settings()
+    try:
+        found = find_ca(host, port, tls_settings.cert_path, tls_settings.key_path)
+    except OSError as e:
+        raise click.ClickException(f"Could not connect to {host}:{port}: {e}") from None
+    server = found.server_certificate
+    ca = found.ca_certificate
+    if ca is None:
+        click.echo(f"The server at {host}:{port} has a certificate signed by a CA:")
+        click.echo(f"  Issuer:   {found.issuer.rfc4514_string()}")
+        click.echo("The server does not send that CA's certificate, and the certificates name no URL to download it from.")
+        click.echo("Ask whoever runs the CA for its certificate (PEM), then use:")
+        click.echo("  scaleout --tls-ca <ca.pem> <command>")
+        sys.exit(1)
+    if found.source == "self-signed":
+        click.echo(f"The server at {host}:{port} uses a self-signed certificate.")
+    else:
+        how = "sent by the server" if found.source == "chain" else "downloaded from the URL in the certificate"
+        click.echo(f"The server at {host}:{port} has a certificate signed by this CA, {how}:")
+    click.echo(f"  Subject:  {ca.subject.rfc4514_string()}")
+    click.echo(f"  Expires:  {ca.not_valid_after_utc.date()}")
+    click.echo(f"  SHA-256:  {fingerprint(ca)}")
+    click.echo(f"The server's certificate names: {', '.join(host_names(server)) or 'no host'}")
+    click.echo("Check the SHA-256 fingerprint with the deployment's operator before you trust it.")
+    with open(file, "wb") as f:
+        f.write(pem(ca))
+    click.echo(f"Saved to {file}. Use it with:")
+    click.echo(f"  scaleout --tls-ca {file} <command>")
+    click.echo(f"  export SCALEOUT_TLS_CA_PATH={file}")
 
 
 @main.command("context")

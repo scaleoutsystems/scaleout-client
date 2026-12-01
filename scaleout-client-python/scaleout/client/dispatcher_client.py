@@ -9,6 +9,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 from scaleout.client.connect import ClientOptions, get_url
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleout.client.dispatcher_package_runtime import DispatcherPackageRuntime
 from scaleout.client.edge_client import ConnectToApiResult, EdgeClient, GrpcConnectionOptions
 from scaleout.client.package_runtime import get_compute_package_dir_path
@@ -39,8 +40,10 @@ class DispatcherClient:
         package_name: Optional[str] = None,
         helper_type: Optional[str] = None,
         token_refresh_callback: Optional[Callable[[str, str, datetime], None]] = None,
+        tls_settings: Optional[TlsSettings] = None,
     ) -> None:
-        """Initialize the Client."""
+        """Initialize the Client. ``tls_settings`` defaults to ``TlsSettings.for_edge_client()``."""
+        self.tls_settings = tls_settings or TlsSettings.for_edge_client()
         self.api_url = api_url
         self.combiner_host = combiner_host
         self.combiner_port = combiner_port
@@ -53,9 +56,9 @@ class DispatcherClient:
         self.token_refresh_callback = token_refresh_callback
 
         package_path, archive_path = get_compute_package_dir_path()
-        self._package_runtime = DispatcherPackageRuntime(package_path, archive_path)
+        self._package_runtime = DispatcherPackageRuntime(package_path, archive_path, self.tls_settings)
 
-        self.edge_client: EdgeClient = EdgeClient()
+        self.edge_client: EdgeClient = EdgeClient(tls_settings=self.tls_settings)
 
         self.fedn_api_url = get_url(self.api_url)
         self.helper = None

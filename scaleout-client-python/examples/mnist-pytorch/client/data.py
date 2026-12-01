@@ -3,12 +3,11 @@ from math import floor
 
 import torch
 import torchvision
+from filelock import FileLock
 
-dir_path = os.path.dirname(os.path.realpath(__file__))
-abs_path = os.path.abspath(dir_path)
-
-# Always store data under client/data
-OUT_DIR = os.path.join(abs_path, "data")
+# Store data under ./data in the folder the client is started from, outside the
+# compute package, so relative SCALEOUT_DATA_PATH values resolve as expected.
+OUT_DIR = os.path.join(os.getcwd(), "data")
 
 
 def get_data(out_dir=OUT_DIR):
@@ -113,11 +112,18 @@ def split(out_dir=OUT_DIR):
 
 
 def prepare_data(out_dir=OUT_DIR):
-    """Prepare data once, matching the Keras example's `prepare_data()`."""
-    client_file = os.path.join(out_dir, "clients", "1", "mnist.pt")
-    if not os.path.exists(client_file):
-        get_data(out_dir=out_dir)
-        split(out_dir=out_dir)
+    """Prepare data once, matching the Keras example's `prepare_data()`.
+
+    Clients that share this directory, e.g. the ones run_clients.py starts from
+    one package, call this at the same time. The lock lets one of them download
+    and split the data while the others wait, then use what it wrote.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    with FileLock(os.path.join(out_dir, ".prepare.lock")):
+        client_file = os.path.join(out_dir, "clients", "1", "mnist.pt")
+        if not os.path.exists(client_file):
+            get_data(out_dir=out_dir)
+            split(out_dir=out_dir)
 
 
 if __name__ == "__main__":

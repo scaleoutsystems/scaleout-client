@@ -7,6 +7,7 @@ from scaleout.cli.main import main
 from scaleout.client.importer_package_runtime import ImporterPackageRuntime
 from scaleoututil.utils.dispatcher import Dispatcher
 from scaleoututil.utils.yaml import read_yaml_file
+import sys
 
 
 def check_helper_config_file(config):
@@ -15,7 +16,7 @@ def check_helper_config_file(config):
         helper = control["helper"]
     except KeyError:
         click.secho("No helper found in --init settings file.", fg="red")
-        exit(-1)
+        sys.exit(-1)
     return helper
 
 
@@ -24,7 +25,7 @@ def check_yaml_exists(path):
     yaml_file = os.path.join(path, "scaleout.yaml")
     if not os.path.exists(yaml_file):
         click.secho(f"Could not find scaleout.yaml in {path}", fg="red")
-        exit(-1)
+        sys.exit(-1)
     return yaml_file
 
 
@@ -63,7 +64,7 @@ def build_cmd(ctx, path, keep_venv, dispatch, output):
     # Check that build is defined in scaleout.yaml under entry_points
     if "build" not in config["entry_points"]:
         click.secho("No build command defined in scaleout.yaml", fg="red")
-        exit(-1)
+        sys.exit(-1)
     output = output or os.environ.get("SCALEOUT_BUILD_OUTPUT_DIR", os.getcwd())
     output = os.path.abspath(output)
     extra_env = {"SCALEOUT_BUILD_OUTPUT_DIR": output}
@@ -103,5 +104,5 @@ def install_cmd(ctx, path):
         runtime.update_current_runtime_env()
     except Exception as e:
         click.secho(f"An error occurred: {e}", fg="red")
-        exit(-1)
+        sys.exit(-1)
     click.secho("Environment installed/updated successfully", fg="green")

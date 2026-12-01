@@ -41,7 +41,7 @@ Connect through the Scaleout from a python instance, you can find your controlle
 .. code-block::
 
     from scaleout import Scaleout
-    client = Scaleout(host="<controller-host>", secure=True, verify=True)
+    client = Scaleout(host="<controller-host>", secure=True)
 
 Start a session with your ServerFunctions code (assuming you have uploaded a model seed, compute package and have connected clients).
 

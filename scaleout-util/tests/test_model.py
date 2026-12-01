@@ -52,7 +52,6 @@ def file_model(helper, params):
 # ---------------------------------------------------------------------------
 
 def json_from_zip(zf):
-    import json
     return json.loads(zf.read("metadata.json").decode())
 
 

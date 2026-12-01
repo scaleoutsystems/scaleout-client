@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Optional, Protocol, Tuple
 import psutil
 
 from scaleoututil.config import get_model_cache_dir
+from scaleoututil.tls_settings import TlsSettings
 
 from scaleoututil.grpc.tasktype import TaskType
 from scaleoututil.utils.dist import get_version as _get_version
@@ -122,8 +123,16 @@ class EdgeClient:
         train_callback: Optional[Callable[[ScaleoutModel, Dict], Tuple[Optional[ScaleoutModel], Dict]]] = None,
         validate_callback: Optional[Callable[[ScaleoutModel], Dict]] = None,
         runtime: Optional[EdgeClientRuntime] = None,
+        tls_settings: Optional[TlsSettings] = None,
     ) -> None:
-        """Initialize the EdgeClient."""
+        """Initialize the EdgeClient.
+
+        ``tls_settings`` are the TLS settings for the default runtime's connections to the
+        deployment, and default to ``TlsSettings.for_edge_client()``. A runtime passed in owns its
+        own TLS settings, so the two cannot be combined.
+        """
+        if runtime is not None and tls_settings is not None:
+            raise ValueError("Pass tls_settings to the runtime, not to EdgeClient, when a runtime is given.")
         self.name: Optional[str] = None
         self.client_id: Optional[str] = None
         self.package_path: str = "."
@@ -154,7 +163,7 @@ class EdgeClient:
             # Lazy import to break the edge_client <-> grpc_edge_client_runtime cycle.
             from scaleout.client.grpc_edge_client_runtime import GrpcEdgeClientRuntime  # noqa: PLC0415
 
-            runtime = GrpcEdgeClientRuntime()
+            runtime = GrpcEdgeClientRuntime(tls_settings=tls_settings)
 
         self._runtime: EdgeClientRuntime = runtime
         runtime.set_client(self)

@@ -252,7 +252,7 @@ class TestTokenCache(unittest.TestCase):
         if os.name != 'nt':  # Skip on Windows
             os.chmod(cache.cache_dir, 0o500)
 
-            with self.assertRaises(Exception):
+            with self.assertRaises(PermissionError):
                 cache.save(self.access_token, self.refresh_token)
 
             # Restore permissions for cleanup
@@ -292,7 +292,7 @@ class TestTokenCache(unittest.TestCase):
         mock_logger.return_value = mock_logger_instance
 
         with patch('os.chmod', side_effect=PermissionError("Permission denied")):
-            cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
+            TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
         # Verify warning was logged
         mock_logger_instance.warning.assert_called()
@@ -324,69 +324,21 @@ class TestTokenCache(unittest.TestCase):
         updated_at = datetime.fromisoformat(data["updated_at"])
         self.assertIsInstance(updated_at, datetime)
 
-    def test_save_disabled_via_env_var_false(self):
-        """Test token save is disabled when SCALEOUT_PERSIST_TOKENS=false."""
+    def test_save_disabled_when_persist_tokens_is_false(self):
+        """Test token save is disabled when SCALEOUT_PERSIST_TOKENS is false."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "false"}):
+        with patch("scaleoututil.auth.token_cache.SCALEOUT_PERSIST_TOKENS", False):
             cache.save(self.access_token, self.refresh_token, self.expires_at)
 
         # Verify no cache file was created
         self.assertFalse(cache.cache_file.exists())
 
-    def test_save_disabled_via_env_var_zero(self):
-        """Test token save is disabled when SCALEOUT_PERSIST_TOKENS=0."""
+    def test_save_enabled_when_persist_tokens_is_true(self):
+        """Test token save is enabled when SCALEOUT_PERSIST_TOKENS is true."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "0"}):
-            cache.save(self.access_token, self.refresh_token, self.expires_at)
-
-        # Verify no cache file was created
-        self.assertFalse(cache.cache_file.exists())
-
-    def test_save_disabled_via_env_var_no(self):
-        """Test token save is disabled when SCALEOUT_PERSIST_TOKENS=no."""
-        cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "no"}):
-            cache.save(self.access_token, self.refresh_token, self.expires_at)
-
-        # Verify no cache file was created
-        self.assertFalse(cache.cache_file.exists())
-
-    def test_save_disabled_case_insensitive(self):
-        """Test SCALEOUT_PERSIST_TOKENS is case-insensitive."""
-        cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-
-        # Test uppercase FALSE
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "FALSE"}):
-            cache.save(self.access_token, self.refresh_token, self.expires_at)
-
-        self.assertFalse(cache.cache_file.exists())
-
-        # Test mixed case No
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "No"}):
-            cache.save(self.access_token, self.refresh_token, self.expires_at)
-
-        self.assertFalse(cache.cache_file.exists())
-
-    def test_save_enabled_by_default(self):
-        """Test token save is enabled by default (no env var set)."""
-        cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-
-        # Ensure env var is not set
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("SCALEOUT_PERSIST_TOKENS", None)
-            cache.save(self.access_token, self.refresh_token, self.expires_at)
-
-        # Verify cache file was created
-        self.assertTrue(cache.cache_file.exists())
-
-    def test_save_enabled_via_env_var_true(self):
-        """Test token save is enabled when SCALEOUT_PERSIST_TOKENS=true."""
-        cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-
-        with patch.dict(os.environ, {"SCALEOUT_PERSIST_TOKENS": "true"}):
+        with patch("scaleoututil.auth.token_cache.SCALEOUT_PERSIST_TOKENS", True):
             cache.save(self.access_token, self.refresh_token, self.expires_at)
 
         # Verify cache file was created

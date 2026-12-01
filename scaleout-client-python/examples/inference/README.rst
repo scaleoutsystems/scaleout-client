@@ -28,7 +28,7 @@ Scaleout API client:
 
     from scaleout import Scaleout
 
-    api_client = Scaleout(host="<deployment-url>", secure=True, verify=True)
+    api_client = Scaleout(host="<deployment-url>", secure=True)
 
     # Stage the model on the client(s) - triggers stage_model_callback
     api_client.stage_model("<model_id>")

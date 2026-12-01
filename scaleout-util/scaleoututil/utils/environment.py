@@ -35,8 +35,6 @@ from scaleoututil.utils import PYTHON_VERSION
 from scaleoututil.utils.dist import get_version
 from scaleoututil.utils.process import _exec_cmd, _join_commands
 
-_REQUIREMENTS_FILE_NAME = "requirements.txt"
-_PYTHON_ENV_FILE_NAME = "python_env.yaml"
 _PYTHON_ENV_METADATA_FILE_NAME = "env_metadata.txt"
 _IS_UNIX = os.name != "nt"
 

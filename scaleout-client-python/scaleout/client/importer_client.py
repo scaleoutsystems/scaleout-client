@@ -8,6 +8,7 @@ from scaleout.client.connect import ClientOptions, get_url
 from scaleout.client.grpc_edge_client_runtime import GrpcEdgeClientRuntime
 from scaleout.client.package_runtime import restart_with_venv_and_package
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleout.client.edge_client import ConnectToApiResult, EdgeClient, GrpcConnectionOptions
 from scaleout.client.importer_package_runtime import ImporterPackageRuntime, get_compute_package_dir_path
 
@@ -30,8 +31,10 @@ class ImporterClient:
         startup_path: Optional[str] = None,
         managed_env: Optional[bool] = False,
         token_refresh_callback: Optional[Callable[[str, str, datetime], None]] = None,
+        tls_settings: Optional[TlsSettings] = None,
     ) -> None:
-        """Initialize the Client."""
+        """Initialize the Client. ``tls_settings`` defaults to ``TlsSettings.for_edge_client()``."""
+        self.tls_settings = tls_settings or TlsSettings.for_edge_client()
         self.api_url = api_url
         self.combiner_host = combiner_host
         self.combiner_port = combiner_port
@@ -43,7 +46,7 @@ class ImporterClient:
         self.helper_type = helper_type
 
         package_path, archive_path = get_compute_package_dir_path()
-        self.package_runtime = ImporterPackageRuntime(package_path, archive_path)
+        self.package_runtime = ImporterPackageRuntime(package_path, archive_path, self.tls_settings)
 
         self.managed_env = managed_env
         self.fedn_api_url = get_url(self.api_url)
@@ -75,7 +78,7 @@ class ImporterClient:
 
     def start(self) -> None:
         """Start the client."""
-        client_runtime = GrpcEdgeClientRuntime()
+        client_runtime = GrpcEdgeClientRuntime(tls_settings=self.tls_settings)
         self.edge_client = EdgeClient(runtime=client_runtime)
 
         if self.combiner_host and self.combiner_port:

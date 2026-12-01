@@ -47,8 +47,9 @@ def _get_api_client() -> Scaleout:
     with _api_client_lock:
         if _api_client_instance is None:
             host, port = _default_host_port()
+            # The API server serves plain HTTP inside the deployment; TLS is terminated in front of it.
             _api_client_instance = Scaleout(
-                host=host,
+                host=f"http://{host}",
                 port=port,
                 access_token_provider=_api_token_function,
             )

@@ -8,6 +8,7 @@ import requests
 
 from scaleoututil.config import SCALEOUT_AUTH_SCHEME
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleoututil.utils.http_status_codes import HTTP_STATUS_OK, HTTP_STATUS_NO_CONTENT, HTTP_STATUS_UNAUTHORIZED, HTTP_STATUS_SERVER_ERROR
 
 # Default timeout for requests
@@ -44,9 +45,9 @@ class TokenManager:
         refresh_token: Optional[str] = None,
         token_endpoint: Optional[str] = None,
         expires_in: Optional[int] = None,
-        verify_ssl: bool = True,
         role: str = "client",
         on_token_refresh: Optional[Callable[[str, str, datetime], None]] = None,
+        tls_settings: Optional[TlsSettings] = None,
     ) -> None:
         """Initialize the TokenManager.
 
@@ -55,16 +56,16 @@ class TokenManager:
             refresh_token: Refresh token for obtaining new access tokens
             token_endpoint: URL endpoint for token refresh
             expires_in: Token lifetime in seconds (optional, will be extracted from JWT if not provided)
-            verify_ssl: Whether to verify SSL certificates (default: True). Set to False for development with self-signed certificates.
             role: Role associated with the token (default: "client")
             on_token_refresh: Optional callback function(access_token, refresh_token, expires_at) called when tokens are refreshed
+            tls_settings: TLS settings for the token endpoint (default: TlsSettings.from_env())
 
         """
         self._access_token = access_token
         self._refresh_token = refresh_token
         self.role = role
         self._token_endpoint = token_endpoint
-        self._verify_ssl = verify_ssl
+        self._tls_settings = tls_settings or TlsSettings.from_env()
         self._lock = threading.Lock()
         self._on_token_refresh = on_token_refresh
         self._token_expires_at = None
@@ -216,7 +217,7 @@ class TokenManager:
             response = requests.post(
                 self._token_endpoint,
                 json={"refresh_token": self._refresh_token, "role": self.role},
-                verify=self._verify_ssl,
+                **self._tls_settings.requests_kwargs(),
                 allow_redirects=True,
                 timeout=REQUEST_TIMEOUT,
             )
@@ -274,6 +275,7 @@ class TokenManager:
                     ScaleoutLogger().error(f"Error in token refresh callback: {e}")
 
         except requests.exceptions.RequestException as e:
+            self._tls_settings.report_certificate_error(e, self._token_endpoint)
             raise RuntimeError(f"Network error during token refresh: {e}")
 
     def update_tokens(self, access_token: str, refresh_token: Optional[str] = None, expires_in: Optional[int] = None) -> None:

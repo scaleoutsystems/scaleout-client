@@ -40,7 +40,7 @@ Configuration
 ============================  ==========================================================
 Environment variable          Meaning
 ============================  ==========================================================
-``SCALEOUT_API_URL``          Deployment API URL (required).
+``SCALEOUT_API_URL``          Deployment URL (required).
 ``SCALEOUT_ENROLLMENT_TOKEN`` Shared enrollment token (required).
 ``SCALEOUT_PACKAGE``          ``remote`` (default) or ``local``.
 ``SCALEOUT_PACKAGE_NAME``     Optional; pin a specific uploaded package (default: session's active package).

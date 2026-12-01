@@ -3,20 +3,21 @@
 import os
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import click
 import requests
-from scaleoututil.utils.url import build_url, parse_url
+from scaleoututil.utils.url import build_url, default_scheme, parse_url
 import yaml
 
 from scaleout.cli.main import main
-from scaleout.cli.shared import apply_config, build_client, call, complement_with_context, render_response
+from scaleout.cli.shared import apply_config, build_client, call, cli_edge_client_tls_settings, cli_tls_settings, complement_with_context, render_response
 from scaleoututil.logging import ScaleoutLogger
 from scaleout.client.connect import ClientOptions
 from scaleout.client.dispatcher_client import DispatcherClient
 from scaleout.client.importer_client import ImporterClient
 from scaleoututil.auth.token_cache import TokenCache
+from scaleoututil.config import SCALEOUT_PERSIST_TOKENS
 from scaleoututil.auth.login import _enroll_client, _expiry_from_jwt, _decode_jwt_payload
 
 home_dir = os.path.expanduser("~")
@@ -56,6 +57,18 @@ def _is_api_key(token: str) -> bool:
     return _decode_jwt_payload(token).get("token_type") == "api_key"
 
 
+def _expired_at(token: str) -> datetime | None:
+    """Return when a JWT expired according to its exp claim, or None if it has not expired or has no exp."""
+    if not token or len(token.split(".")) != 3:
+        return None
+    try:
+        expires_at = datetime.fromtimestamp(_decode_jwt_payload(token)["exp"], tz=timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None  # No usable exp claim: let the server decide.
+    # The leeway keeps a device whose clock runs a little fast from refusing a token the server still accepts.
+    return expires_at if expires_at <= datetime.now(tz=timezone.utc) - timedelta(minutes=5) else None
+
+
 def _validate_client_params(config: dict):
     api_url = config["api_url"]
     combiner = config["combiner"]
@@ -76,19 +89,15 @@ def _validate_client_params(config: dict):
 def _complement_client_params(config: dict) -> None:
     """Ensures that the 'api_url' in the provided configuration dictionary has a protocol (http or https).
 
-    If the 'api_url' does not start with 'http://' or 'https://', it will prepend 'http://' if the URL contains
-    'localhost' or '127.0.0.1'. Otherwise, it will prepend 'https://'.
+    If the 'api_url' does not start with 'http://' or 'https://', the scheme is chosen by
+    :func:`scaleoututil.utils.url.default_scheme`.
     """
     api_url = config["api_url"]
     scheme, host, port, path = parse_url(api_url)
     port = config.get("api_port") or port
 
     if scheme is None:
-        if host in ["localhost", "127.0.0.1"]:
-            scheme = "http"
-        else:
-            scheme = "https"
-
+        scheme = default_scheme(host, port)
         result = build_url(scheme, host, port, path)
         config["api_url"] = result
         click.echo(f"Protocol missing, complementing api_url with protocol: {result}")
@@ -98,19 +107,20 @@ def _get_refresh_token_from_enrollment(
     enrollment_token: str, api_url: str, client_id: str | None = None, client_name: str | None = None
 ) -> tuple[str | None, str | None]:
     """Helper function to enroll a client using an enrollment token and return the resulting refresh token."""
-    verify_ssl = not api_url.startswith("http://")
+    tls_settings = cli_tls_settings()
     try:
         enrolled_id, _, refresh_token = _enroll_client(
             api_url,
             enrollment_token,
             client_name=client_name,
             client_id=client_id,
-            verify_ssl=verify_ssl,
+            tls_settings=tls_settings,
         )
         click.echo(f"Enrolled as client_id: {enrolled_id}")
         return refresh_token, enrolled_id
     except Exception as e:
-        click.echo(f"Enrollment failed: {e}", err=True)
+        if not tls_settings.report_certificate_error(e, api_url):
+            click.echo(f"Enrollment failed: {e}", err=True)
         return None, None
 
 
@@ -277,23 +287,25 @@ def enroll_client(ctx, *, enrollment_token: str, api_url: str, name: str, config
     in the local token cache, and optionally writes a YAML config file that
     can be passed to ``client start --init``.
     """
-    # Infer SSL verification from URL scheme
-    verify_ssl = not api_url.startswith("http://")
-
     # This command's contract is a single clean client_id on stdout (safe for `$(...)`)
     # — see create_enrollment_token above for why logging is redirected rather than left
     # to print to stdout by default when a caller has opted into SCALEOUT_LOG_LEVEL/CONSOLE.
+    tls_settings = cli_tls_settings()
     try:
         with ScaleoutLogger().redirect_to_stderr():
-            client_id, access_token, refresh_token = _enroll_client(api_url, enrollment_token, client_name=name, client_id=client_id, verify_ssl=verify_ssl)
+            client_id, access_token, refresh_token = _enroll_client(api_url, enrollment_token, client_name=name, client_id=client_id, tls_settings=tls_settings)
     except Exception as e:
-        click.echo(f"Enrollment failed: {e}", err=True)
+        with ScaleoutLogger().redirect_to_stderr():
+            explained = tls_settings.report_certificate_error(e, api_url)
+        if not explained:
+            click.echo(f"Enrollment failed: {e}", err=True)
         sys.exit(1)
 
     # Persist tokens in the local cache keyed by the server-assigned client_id
     cache_dir = os.environ.get("SCALEOUT_TOKEN_CACHE_DIR", None)
     token_cache = TokenCache(cache_id=client_id, cache_dir=cache_dir)
-    token_cache.save(access_token, refresh_token, _expiry_from_jwt(access_token))
+    with ScaleoutLogger().redirect_to_stderr():
+        token_cache.save(access_token, refresh_token, _expiry_from_jwt(access_token))
 
     click.echo(f"Enrolled successfully. client_id: {client_id}", err=True)
 
@@ -354,6 +366,8 @@ def create_enrollment_token(*, protocol: str, host: str, port: int, token: str, 
         with ScaleoutLogger().redirect_to_stderr():
             base_url, client = build_client(protocol, host, port, token, no_verify_tls)
             headers = client._get_headers()
+    except click.ClickException:
+        raise
     except Exception as e:
         click.echo(f"Error: Failed to resolve host/credentials: {e}", err=True)
         sys.exit(1)
@@ -370,7 +384,7 @@ def create_enrollment_token(*, protocol: str, host: str, port: int, token: str, 
             json={"name": name, "expires_in_hours": expires_in_hours},
             headers=headers,
             timeout=10,
-            verify=client.verify,
+            **client.tls_settings.requests_kwargs(),
         )
         if resp.status_code == 401:
             click.echo("Error: Unauthorized. Check your token or log in again.", err=True)
@@ -383,7 +397,10 @@ def create_enrollment_token(*, protocol: str, host: str, port: int, token: str, 
         # Print only the token to stdout for clean piping
         click.echo(enrollment_token)
     except requests.RequestException as e:
-        click.echo(f"Error: Failed to create enrollment token: {e}", err=True)
+        with ScaleoutLogger().redirect_to_stderr():
+            explained = client.tls_settings.report_certificate_error(e, base_url)
+        if not explained:
+            click.echo(f"Error: Failed to create enrollment token: {e}", err=True)
         sys.exit(1)
 
 
@@ -527,9 +544,15 @@ def client_start_cmd(
         )
         return
 
+    # Fail early when the TLS mode is required and the API URL is plaintext.
+    try:
+        cli_edge_client_tls_settings().check_url(config["api_url"])
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None
+
     token_cache: TokenCache | None = None
 
-    if os.environ.get("SCALEOUT_PERSIST_TOKENS", "true").lower() not in ("false", "0", "no"):
+    if SCALEOUT_PERSIST_TOKENS:
         token_cache = TokenCache(cache_id=config["client_id"], cache_dir=os.environ.get("SCALEOUT_TOKEN_CACHE_DIR", None))
 
     # Getting the refresh token.
@@ -551,10 +574,31 @@ def client_start_cmd(
             "  scaleout client enroll --enrollment-token <enrollment-token> -u <api-url>\n"
             "  scaleout client start --client-id <client-id> -u <api-url>"
         )
+    expired_at = _expired_at(token)
+    if expired_at and _is_enrollment_token(token):
+        raise click.ClickException(
+            f"The enrollment token expired at {expired_at:%Y-%m-%d %H:%M} UTC. Create a new one with 'scaleout client create-enrollment-token'."
+        )
+    if expired_at:
+        raise click.ClickException(
+            f"The token expired at {expired_at:%Y-%m-%d %H:%M} UTC. Get a new client credential:\n"
+            "  scaleout client create-enrollment-token --name <label>\n"
+            "  scaleout client enroll --enrollment-token <enrollment-token> -u <api-url>\n"
+            "  scaleout client start --init <client-config.yaml>"
+        )
     if _is_enrollment_token(token):
         refresh_token, enrolled_id = _get_refresh_token_from_enrollment(
             token, api_url=config["api_url"], client_id=config["client_id"], client_name=config["name"]
         )
+        if not refresh_token:
+            # An enrollment token is not a client credential, so falling back to it would only fail later as "Unauthorized".
+            raise click.ClickException(
+                "Could not enroll with the enrollment token, and it cannot be used as a client credential.\n"
+                "Check that --api-url is the deployment the token was created on, or create a new one. "
+                "To keep the client's identity across restarts, enroll once and start from the saved config:\n"
+                "  scaleout client enroll --enrollment-token <enrollment-token> -u <api-url>\n"
+                "  scaleout client start --init <client-config.yaml>"
+            )
         config["client_id"] = (
             enrolled_id  # Override client_id with enrolled_id if enrollment is successful. This should only happen if no client_id was provided.
         )
@@ -645,6 +689,7 @@ def client_start_cmd(
             package_name=package_name,
             helper_type=config["helper_type"],
             token_refresh_callback=on_token_refresh,
+            tls_settings=cli_edge_client_tls_settings(),
         )
     else:
         client = ImporterClient(
@@ -659,6 +704,7 @@ def client_start_cmd(
             helper_type=config["helper_type"],
             managed_env=managed_env,
             token_refresh_callback=on_token_refresh,
+            tls_settings=cli_edge_client_tls_settings(),
         )
 
     client.start()

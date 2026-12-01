@@ -18,6 +18,7 @@ import scaleoututil.grpc.scaleout_pb2 as scaleout_msg
 import scaleoututil.grpc.scaleout_pb2_grpc as rpc
 from scaleoututil.config import SCALEOUT_AUTH_SCHEME, SCALEOUT_GRPC_SECURE
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings, warn_once
 from scaleoututil.utils.model import ScaleoutModel
 
 if TYPE_CHECKING:
@@ -142,6 +143,8 @@ def grpc_retry(
                         raise e
                     status_code = e.code()
                     if status_code == grpc.StatusCode.UNAVAILABLE:
+                        # A failed certificate check is explained once; retrying lets a fixed server certificate take effect.
+                        self.tls_settings.report_certificate_error(e, f"https://{self.host}:{self.port}")
                         ScaleoutLogger().warning(f"GRPC ({func.__name__}): Server unavailable. Retrying in {retry_interval:.2f} seconds.")
                         ScaleoutLogger().debug(f"GRPC ({func.__name__}): Error details: {e.details()}")
                         time.sleep(retry_interval)
@@ -202,9 +205,18 @@ def grpc_retry(
 class GrpcHandler:
     """Handler for GRPC connections and operations."""
 
-    def __init__(self, client: "GrpcEdgeClientRuntime", host: str, port: int, secure: Optional[bool] = None) -> None:
+    def __init__(
+        self, client: "GrpcEdgeClientRuntime", host: str, port: int, secure: Optional[bool] = None, tls_settings: Optional[TlsSettings] = None
+    ) -> None:
         """Initialize the GrpcHandler."""
         self.client = client
+        self.tls_settings = tls_settings or TlsSettings.for_edge_client()
+        if SCALEOUT_GRPC_SECURE is not None:
+            warn_once(
+                "SCALEOUT_GRPC_SECURE",
+                "SCALEOUT_GRPC_SECURE is deprecated and will be removed. "
+                "Leave it unset to use TLS as the deployment is configured, or set SCALEOUT_TLS_MODE=required to always use TLS.",
+            )
 
         os.environ["GRPC_ENABLE_FORK_SUPPORT"] = "false"  # Actively disable fork support in GRPC
 
@@ -245,11 +257,18 @@ class GrpcHandler:
     def _init_channel(self, host: str, port: int) -> None:
         """Initialize the GRPC channel.
 
-        When SCALEOUT_GRPC_SECURE is set it is the baseline, and the combiner-reported TLS
-        mode (``self.secure``) may only upgrade it to TLS, never downgrade it. When unset, the
-        client follows the combiner, and uses TLS when the combiner doesn't report a mode
-        (``None``, older combiners).
+        TLS mode required always uses TLS. Otherwise, when SCALEOUT_GRPC_SECURE is set it is
+        the baseline, and the combiner-reported TLS mode (``self.secure``) may only upgrade it
+        to TLS, never downgrade it. When unset, the client follows the combiner, and uses TLS
+        when the combiner doesn't report a mode (``None``, older combiners).
         """
+        if self.tls_settings.mode == "required":
+            # TLS mode required: never connect without TLS, whatever the combiner reports.
+            ScaleoutLogger().info("TLS mode is required, using TLS for the combiner")
+            if self.secure is False:
+                ScaleoutLogger().warning("Combiner reports grpc_secure=False but the TLS mode is required; connecting with TLS")
+            self._init_secure_channel(host, port)
+            return
         if SCALEOUT_GRPC_SECURE is not None:
             use_secure = SCALEOUT_GRPC_SECURE or bool(self.secure)
             if self.secure is not None and self.secure != SCALEOUT_GRPC_SECURE:
@@ -271,26 +290,10 @@ class GrpcHandler:
         url = f"{host}:{port}"
         ScaleoutLogger().info(f"Connecting (GRPC) to {url}")
 
-        if os.getenv("SCALEOUT_GRPC_ROOT_CERT_PATH"):
-            ScaleoutLogger().info("Using root certificate from environment variable for GRPC channel.")
-            with open(os.environ["SCALEOUT_GRPC_ROOT_CERT_PATH"], "rb") as f:
-                credentials = grpc.ssl_channel_credentials(f.read())
-            self.channel = grpc.secure_channel(
-                f"{host}:{port}",
-                credentials,
-                options=GRPC_OPTIONS,
-            )
-        else:
-            # No explicit root cert: use system trust store. Auth tokens are attached
-            # per call via the `metadata` property, so they are not added to the channel
-            # here (doing both sends a duplicate authorization header, which proxies
-            # reject with HTTP 400).
-            credentials = grpc.ssl_channel_credentials()
-            self.channel = grpc.secure_channel(
-                f"{host}:{port}",
-                credentials,
-                options=GRPC_OPTIONS,
-            )
+        # Auth tokens are attached per call via the `metadata` property, so they are not
+        # added to the channel here (doing both sends a duplicate authorization header,
+        # which proxies reject with HTTP 400).
+        self.channel = self.tls_settings.grpc_secure_channel(host, port, GRPC_OPTIONS)
 
     def _init_insecure_channel(self, host: str, port: int) -> None:
         """Initialize an insecure GRPC channel."""

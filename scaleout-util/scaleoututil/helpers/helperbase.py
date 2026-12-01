@@ -18,7 +18,6 @@ class HelperBase(ABC):
         :param W: Total number of examples.
         :return: Incremental weighted average of model weights.
         """
-        pass
 
     @abstractmethod
     def save(self, model, path):
@@ -28,7 +27,6 @@ class HelperBase(ABC):
         :param path: Path to file.
 
         """
-        pass
 
     @abstractmethod
     def load(self, fh):
@@ -37,4 +35,3 @@ class HelperBase(ABC):
         :param fh: file path, filehandle, filelike.
         :return: Weights in array-like format.
         """
-        pass

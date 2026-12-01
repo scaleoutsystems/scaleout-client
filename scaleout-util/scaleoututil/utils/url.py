@@ -1,3 +1,4 @@
+import ipaddress
 from typing import Optional, Union
 import urllib.parse
 
@@ -6,6 +7,7 @@ def build_url(scheme: str, host: str, port: Optional[Union[str, int]], endpoint:
     """Build a URL from its components."""
     if not host:
         return ""
+    host = url_host(host)
     if scheme:
         url = f"{scheme}://{host}"
     else:
@@ -18,6 +20,42 @@ def build_url(scheme: str, host: str, port: Optional[Union[str, int]], endpoint:
         url += "/"
         url += endpoint
     return url
+
+
+def url_host(host: str) -> str:
+    """The host as written in a URL: an IPv6 address in brackets, so its colons are not read as a port."""
+    if ":" in host and not host.startswith("["):
+        return f"[{host}]"
+    return host
+
+
+def is_local_host(host: str) -> bool:
+    """Whether host names this machine: localhost, a name under .localhost, or a loopback address.
+
+    The name is not looked up, so the answer does not depend on DNS or on the network.
+    """
+    host = host.strip("[]").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def default_scheme(host: str, port: Optional[Union[str, int]]) -> str:
+    """The scheme for a URL to the deployment that does not name one.
+
+    Every client, the SDK and the CLI, uses this one rule.
+    """
+    # Port 443 is the HTTPS port, also on a local host.
+    if port is not None and int(port) == 443:
+        return "https"
+    # A deployment on the local host usually runs without TLS.
+    if is_local_host(host):
+        return "http"
+    # Any other deployment is reached over HTTPS.
+    return "https"
 
 
 def assemble_endpoint_url(*parts: str, **kwargs) -> str:
