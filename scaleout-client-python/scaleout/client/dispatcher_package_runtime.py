@@ -3,6 +3,7 @@
 from typing import Optional
 
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleout.client.package_runtime import PackageRuntime
 from scaleoututil.utils.dispatcher import Dispatcher
 import traceback
@@ -18,9 +19,9 @@ class DispatcherPackageRuntime(PackageRuntime):
     :type package_path: str
     """
 
-    def __init__(self, package_path: str, archive_path: str) -> None:
+    def __init__(self, package_path: str, archive_path: str, tls_settings: Optional[TlsSettings] = None) -> None:
         """Initialize the PackageRuntime."""
-        super().__init__(package_path, archive_path)
+        super().__init__(package_path, archive_path, tls_settings)
 
         self.dispatcher: Optional[Dispatcher] = None
         self._initialized = False

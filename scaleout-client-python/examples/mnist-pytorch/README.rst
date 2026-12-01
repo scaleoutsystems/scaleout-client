@@ -60,6 +60,22 @@ This will create a model file ``seed.npz`` in the root of the project.
 This step will take a few minutes, depending on hardware and internet connection (builds a virtualenv).
 
 
+Data partitions
+---------------
+
+The client downloads MNIST and splits it into partitions when it starts. The data is written to
+``data/clients/<n>/mnist.pt`` in the folder the client is started from.
+
+- ``SCALEOUT_NUM_DATA_SPLITS``: number of partitions (default ``2``).
+- ``SCALEOUT_DATA_PATH``: the partition this client uses (default ``./data/clients/1/mnist.pt``). A relative
+  path is relative to the folder the client is started from.
+
+.. code-block::
+
+   export SCALEOUT_NUM_DATA_SPLITS=10
+   export SCALEOUT_DATA_PATH=./data/clients/1/mnist.pt
+
+
 Running the project on Scaleout Edge
 ---------------------------
 

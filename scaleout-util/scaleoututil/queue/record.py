@@ -106,8 +106,6 @@ class Acked:
     adapters where the response itself is the ack.
     """
 
-    pass
-
 
 @dataclass(frozen=True)
 class Sent:
@@ -116,8 +114,6 @@ class Sent:
     Drainer marks the record SENT; the adapter calls backend.mark_acked()
     asynchronously when the server confirms.
     """
-
-    pass
 
 
 @dataclass(frozen=True)

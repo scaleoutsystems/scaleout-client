@@ -13,6 +13,7 @@ from scaleoututil.auth.token_cache import TokenCache
 from scaleoututil.auth.token_manager import TokenManager
 from scaleoututil.config import SCALEOUT_AUTH_SCHEME
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 
 
 def _decode_jwt_payload(token: str) -> dict:
@@ -51,13 +52,16 @@ def _enroll_client(
     enrollment_token: str,
     client_name: Optional[str] = None,
     client_id: Optional[str] = None,
-    verify_ssl: bool = True,
+    *,
+    tls_settings: Optional[TlsSettings] = None,
 ) -> tuple:
     """Call POST /api/v1/clients/enroll with the enrollment token.
 
     Returns (client_id, access_token, refresh_token).
     Raises RuntimeError on auth failure or unexpected response.
     """
+    tls_settings = tls_settings or TlsSettings.from_env()
+    tls_settings.check_url(server_url)
     url = server_url.rstrip("/") + "/api/v1/clients/enroll"
     body = {}
     if client_name:
@@ -68,7 +72,7 @@ def _enroll_client(
         url,
         json=body,
         headers={"Authorization": f"Bearer {enrollment_token}"},
-        verify=verify_ssl,
+        **tls_settings.requests_kwargs(),
         allow_redirects=True,
         timeout=10,
     )
@@ -114,14 +118,16 @@ class Login:
         self,
         server_url: str,
         credential: Optional[str] = None,
-        verify_ssl: bool = True,
         client_id: Optional[str] = None,
         on_token_refresh: Optional[Callable[[str, str, datetime], None]] = None,
+        *,
+        tls_settings: Optional[TlsSettings] = None,
     ) -> None:
         self._api_key: Optional[str] = None
         self._manager: Optional[TokenManager] = None
         self._enrolled_client_id: Optional[str] = None
-        self._verify_ssl = verify_ssl
+        self._tls_settings = tls_settings or TlsSettings.from_env()
+        self._tls_settings.check_url(server_url)
         self._ctype: Optional[str] = None
         # Optional caller callback (access_token, refresh_token, expires_at), invoked in addition
         # to the on-disk token cache whenever the tokens are refreshed. Used e.g. by the CLI to
@@ -150,7 +156,7 @@ class Login:
             # rather than minting a new client record each time. Cache the issued tokens keyed
             # by the resulting client_id for the no-credential re-run path above.
             try:
-                enrolled_id, access_token, refresh_token = _enroll_client(server_url, credential, client_id=client_id, verify_ssl=verify_ssl)
+                enrolled_id, access_token, refresh_token = _enroll_client(server_url, credential, client_id=client_id, tls_settings=self._tls_settings)
             except RuntimeError as e:
                 ScaleoutLogger().warning(f"Enrollment failed ({e}). Continuing without authentication.")
                 return
@@ -197,7 +203,7 @@ class Login:
                 access_token=access_token,
                 refresh_token=refresh_token,
                 token_endpoint=endpoint,
-                verify_ssl=self._verify_ssl,
+                tls_settings=self._tls_settings,
                 on_token_refresh=_on_refresh,
             )
         except RuntimeError as e:

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 from scaleoututil.auth.token_manager import TokenManager
+import contextlib
 
 
 class TestTokenManager(unittest.TestCase):
@@ -392,7 +393,7 @@ class TestTokenManager(unittest.TestCase):
             callback_called.append(True)
         
         # Initialize with only refresh token (triggers initial exchange)
-        manager = TokenManager(
+        TokenManager(
             refresh_token=self.refresh_token,
             token_endpoint=self.token_endpoint,
             on_token_refresh=mock_callback
@@ -548,13 +549,11 @@ class TestTokenManager(unittest.TestCase):
             mock_logger = Mock()
             mock_logger_class.return_value = mock_logger
             
-            try:
+            with contextlib.suppress(RuntimeError):
                 TokenManager(
                     refresh_token=self.refresh_token,
                     token_endpoint=self.token_endpoint
                 )
-            except RuntimeError:
-                pass
             
             # Verify helpful log messages were created
             info_calls = [str(call) for call in mock_logger.info.call_args_list]

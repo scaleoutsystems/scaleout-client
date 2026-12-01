@@ -16,12 +16,6 @@ class ServerFunctionsBase(ABC):
     to add to the server workflow.
     """
 
-    def __init__(self) -> None:
-        """Initialize the ServerFunctionsBase class. This method can be overridden
-        by subclasses if initialization logic is required.
-        """
-        pass
-
     def client_selection(self, client_ids: List[str], round_type: RoundType) -> List:
         """Returns a list of client_id's of which clients to be used for the next training request.
 
@@ -34,7 +28,6 @@ class ServerFunctionsBase(ABC):
 
         - **list[str]**: A list of client ids for which clients should be chosen for the next training round.
         """
-        pass
 
     def client_settings(self, global_model: List[np.ndarray]) -> Dict:
         """Returns metadata related to the model, which gets distributed to the clients.
@@ -49,7 +42,6 @@ class ServerFunctionsBase(ABC):
 
         - **dict**: A dictionary containing metadata information, supporting only primitive python types.
         """
-        pass
 
     def aggregate(self, previous_global: List[np.ndarray], client_updates: Dict[str, Tuple[List[np.ndarray], Dict]]) -> List[np.ndarray]:
         """Aggregates a list of parameters from clients.
@@ -67,7 +59,6 @@ class ServerFunctionsBase(ABC):
         - **list[np.ndarray]**: A list of numpy arrays representing the aggregated
           parameters across all clients.
         """
-        pass
 
     def incremental_aggregate(self, client_id: str, model: List[np.ndarray], client_metadata: Dict, previous_global: List[np.ndarray]):
         """Aggregates a list of parameters from clients.
@@ -84,7 +75,6 @@ class ServerFunctionsBase(ABC):
         - **list[np.ndarray]**: A list of numpy arrays representing the aggregated
           parameters across all clients.
         """
-        pass
 
     def get_incremental_aggregate_model(self) -> List[np.ndarray]:
         """Returns the current running model.
@@ -94,7 +84,6 @@ class ServerFunctionsBase(ABC):
         - **list[np.ndarray]**: A list of numpy arrays representing the aggregated
           parameters across all clients.
         """
-        pass
 
 
 # base implementation

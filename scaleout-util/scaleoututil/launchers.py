@@ -24,6 +24,7 @@ one box" workflow.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -127,10 +128,9 @@ def launch_clients(
     def cleanup(signum=None, frame=None):  # noqa: ARG001 - signal handler
         for p in procs:
             if p.poll() is None:
-                try:
+                # Best effort
+                with contextlib.suppress(Exception):
                     p.terminate()
-                except Exception:  # noqa: BLE001 - best effort
-                    pass
 
     signal.signal(signal.SIGINT, cleanup)
     signal.signal(signal.SIGTERM, cleanup)

@@ -100,8 +100,8 @@ class MyClient:
 
                 if b % 100 == 0:
                     print(
-                        f"Epoch {epoch}/{epochs - 1} | "
-                        f"Batch {b}/{n_batches - 1} | "
+                        f"Epoch {epoch}/{epochs} | "
+                        f"Batch {b}/{n_batches} | "
                         f"Loss: {loss.item():.4f}"
                     )
 

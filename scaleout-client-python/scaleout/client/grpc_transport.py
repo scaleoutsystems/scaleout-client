@@ -7,6 +7,7 @@ glue and lives next to GrpcHandler.
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import grpc
@@ -114,16 +115,14 @@ class GrpcTransportAdapter(TransportAdapter):
             if code in GRPC_PERMANENT_CODES:
                 return PermanentFailure(f"{code}: {details}")
             if grpc_needs_reconnect(e):
-                try:
+                # Best-effort; TransientFailure below drives retry
+                with contextlib.suppress(Exception):
                     self._handler._reconnect_channel()
-                except Exception:  # best-effort; TransientFailure below drives retry
-                    pass
             return TransientFailure(f"{code}: {details}")
         except ValueError:
-            try:
+            # Best-effort; TransientFailure below drives retry
+            with contextlib.suppress(Exception):
                 self._handler._reconnect_channel()
-            except Exception:  # best-effort; TransientFailure below drives retry
-                pass
             return TransientFailure("ValueError: channel in bad state")
         except Exception as e:
             return TransientFailure(f"{type(e).__name__}: {e}")

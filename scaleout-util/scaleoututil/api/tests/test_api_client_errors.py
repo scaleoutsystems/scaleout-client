@@ -1,6 +1,5 @@
 """Unit tests for Scaleout error handling and edge cases."""
 
-import os
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import requests
@@ -469,7 +468,7 @@ class TestScaleoutFilteringAndPagination(unittest.TestCase):
         mock_response.json.return_value = {"result": ["client1", "client2"]}
         mock_get.return_value = mock_response
         
-        result = self.client.get_clients(n_max=10)
+        self.client.get_clients(n_max=10)
         
         # Verify X-Limit header was set
         call_headers = mock_get.call_args[1]['headers']
@@ -483,7 +482,7 @@ class TestScaleoutFilteringAndPagination(unittest.TestCase):
         mock_response.json.return_value = {"result": ["client1"]}
         mock_get.return_value = mock_response
         
-        result = self.client.get_active_clients(combiner_id="combiner-123")
+        self.client.get_active_clients(combiner_id="combiner-123")
         
         # Verify params were set
         call_params = mock_get.call_args[1]['params']
@@ -498,7 +497,7 @@ class TestScaleoutFilteringAndPagination(unittest.TestCase):
         mock_response.json.return_value = {"result": ["model1", "model2"]}
         mock_get.return_value = mock_response
         
-        result = self.client.get_models(session_id="session-123")
+        self.client.get_models(session_id="session-123")
         
         # Verify params were set
         call_params = mock_get.call_args[1]['params']
@@ -513,7 +512,7 @@ class TestScaleoutFilteringAndPagination(unittest.TestCase):
         mock_get.return_value = mock_response
         
         filter_dict = {"session_id": "session-123", "round_id": "5"}
-        result = self.client.get_rounds(filter=filter_dict)
+        self.client.get_rounds(filter=filter_dict)
         
         # Verify filter params were converted to strings and set
         call_params = mock_get.call_args[1]['params']
@@ -581,7 +580,7 @@ class TestScaleoutValidation(unittest.TestCase):
         mock_response.json.return_value = {"success": True}
         mock_post.return_value = mock_response
         
-        result = self.client.run_custom_command("MyCommand")
+        self.client.run_custom_command("MyCommand")
         
         # Verify Custom_ prefix was added
         call_data = mock_post.call_args[1]['json']
@@ -595,7 +594,7 @@ class TestScaleoutValidation(unittest.TestCase):
         mock_response.json.return_value = {"success": True}
         mock_post.return_value = mock_response
         
-        result = self.client.run_custom_command("Custom_MyCommand")
+        self.client.run_custom_command("Custom_MyCommand")
         
         # Verify Custom_ prefix was not duplicated
         call_data = mock_post.call_args[1]['json']

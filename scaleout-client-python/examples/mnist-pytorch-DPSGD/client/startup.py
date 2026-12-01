@@ -7,7 +7,7 @@ import torch
 import numpy as np
 
 from data import load_data, prepare_data
-from model import load_parameters, save_parameters, compile_model
+from model import load_parameters_into, save_parameters, compile_model
 
 from scaleout import EdgeClient
 from scaleoututil.utils.model import ScaleoutModel
@@ -159,7 +159,7 @@ class MyClient:
 
         t0 = time.time()
 
-        load_parameters(self.model, scaleout_model)
+        load_parameters_into(self.model, scaleout_model)
         self.round_index += 1
 
         self.train_dp()
@@ -210,7 +210,7 @@ class MyClient:
 
         # Load model
         model = compile_model()
-        load_parameters(model, scaleout_model)
+        load_parameters_into(model, scaleout_model)
         model.to(self.device)
         model.eval()
 

@@ -143,13 +143,13 @@ class TestBuildClient(unittest.TestCase):
         _, login_kwargs = mock_login.call_args
         self.assertEqual(login_kwargs["server_url"], "http://context-host.com")
         self.assertEqual(login_kwargs["credential"], "context-token")
-        self.assertTrue(login_kwargs["verify_ssl"])
+        self.assertTrue(login_kwargs["tls_settings"].requests_kwargs()["verify"])
         # Credential came from the active context -> a rotation callback is wired up.
         self.assertIsNotNone(login_kwargs["on_token_refresh"])
 
         _, kwargs = mock_scaleout.call_args
         self.assertEqual(kwargs["host"], "http://context-host.com")
-        self.assertTrue(kwargs["verify"])
+        self.assertTrue(kwargs["tls_settings"].requests_kwargs()["verify"])
         # The provider returns Login's (refreshed) access token, not the raw refresh token.
         self.assertEqual(kwargs["access_token_provider"](), "fresh-access-token")
         self.assertNotIn("token", kwargs)
@@ -164,13 +164,13 @@ class TestBuildClient(unittest.TestCase):
         self.assertEqual(base_url, "http://explicit-host.com")
         _, login_kwargs = mock_login.call_args
         self.assertEqual(login_kwargs["credential"], "explicit-token")
-        self.assertFalse(login_kwargs["verify_ssl"])
+        self.assertFalse(login_kwargs["tls_settings"].requests_kwargs()["verify"])
         # Explicit --token/--host -> no write-back to any context.
         self.assertIsNone(login_kwargs["on_token_refresh"])
 
         _, kwargs = mock_scaleout.call_args
         self.assertEqual(kwargs["host"], "http://explicit-host.com")
-        self.assertFalse(kwargs["verify"])
+        self.assertFalse(kwargs["tls_settings"].requests_kwargs()["verify"])
         self.assertEqual(kwargs["access_token_provider"](), "fresh-access-token")
 
     @patch("scaleout.cli.shared.Login")

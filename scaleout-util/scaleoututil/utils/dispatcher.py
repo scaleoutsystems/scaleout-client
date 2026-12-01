@@ -25,8 +25,6 @@ from scaleoututil.logging import ScaleoutLogger
 from scaleoututil.utils.environment import PythonEnv
 from scaleoututil.utils.process import _exec_cmd, _join_commands
 
-_IS_UNIX = os.name != "nt"
-
 
 @contextmanager
 def remove_on_error(path: os.PathLike, onerror=None):
@@ -60,8 +58,7 @@ def _is_virtualenv_available():
 
 def _get_python_env(python_env_file) -> PythonEnv:
     """Parses a python environment file and returns a dictionary with the parsed content."""
-    if os.path.exists(python_env_file):
-        return PythonEnv.from_yaml(python_env_file)
+    return PythonEnv.from_yaml(python_env_file)
 
 
 class Dispatcher:

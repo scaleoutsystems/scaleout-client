@@ -5,12 +5,16 @@ enrollment token) was swallowed and the command exited 0 anyway, which let CI's
 `subprocess.run([...], check=True)` calls sail past a broken enrollment.
 """
 
+import logging
+import sys
 import unittest
 from unittest.mock import patch
 
 from click.testing import CliRunner
 
 from scaleout.cli.client_cmd import enroll_client
+from scaleoututil.auth.token_cache import TokenCache
+from scaleoututil.logging import ScaleoutLogger
 
 
 class TestEnrollClient(unittest.TestCase):
@@ -35,6 +39,30 @@ class TestEnrollClient(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertEqual(result.stdout.strip(), "client-123")
+
+
+def test_token_storage_warning_goes_to_stderr(tmp_path, monkeypatch, capsys):
+    """Stdout must hold only the client_id, even when console logging is on and the
+    token cache warns about storing tokens unencrypted.
+    Regression for CLIENT_ID=$(scaleout client enroll ...) capturing that warning.
+    """
+    monkeypatch.setenv("SCALEOUT_TOKEN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr("scaleoututil.auth.token_cache.SCALEOUT_PERSIST_TOKENS", True)
+    monkeypatch.setattr(TokenCache, "_security_warning_shown", False)
+
+    # A console handler on stdout, as SCALEOUT_LOG_LEVEL/SCALEOUT_LOG_CONSOLE would add.
+    logger = ScaleoutLogger().logger
+    handler = logging.StreamHandler(sys.stdout)
+    logger.addHandler(handler)
+    try:
+        with patch("scaleout.cli.client_cmd._enroll_client", return_value=("client-123", "access-tok", "refresh-tok")):
+            enroll_client.main(["--enrollment-token", "good-token", "-u", "http://localhost:8092", "--no-config"], standalone_mode=False)
+    finally:
+        logger.removeHandler(handler)
+
+    captured = capsys.readouterr()
+    assert captured.out == "client-123\n"
+    assert "Storing tokens unencrypted" in captured.err
 
 
 if __name__ == '__main__':

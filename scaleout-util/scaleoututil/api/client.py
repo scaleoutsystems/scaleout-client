@@ -7,9 +7,10 @@ import requests
 
 from scaleoututil.auth.login import Login
 from scaleoututil.auth.token_cache import TokenCache
+from scaleoututil.tls_settings import TlsSettings
 from scaleoututil.logging import ScaleoutLogger
 from scaleoututil.serverfunctions.serverfunctionsbase import ServerFunctionsBase
-from scaleoututil.utils.url import parse_url
+from scaleoututil.utils.url import default_scheme, parse_url, url_host
 
 
 class Scaleout:
@@ -21,7 +22,7 @@ class Scaleout:
     :type port: int
     :param secure: Whether to use https.
     :type secure: bool
-    :param verify: Whether to verify the server certificate.
+    :param verify: Deprecated. False turns certificate verification off.
     :type verify: bool
     """
 
@@ -36,6 +37,7 @@ class Scaleout:
         auth_scheme: str = None,
         token_endpoint: str = None,
         access_token_provider: Optional[Callable[[], Optional[str]]] = None,
+        tls_settings: Optional[TlsSettings] = None,
     ):
         """Initialize the Scaleout client.
 
@@ -43,9 +45,10 @@ class Scaleout:
         :type host: str
         :param port: The port of the api server.
         :type port: int
-        :param secure: Whether to use https.
+        :param secure: Whether to use https. A scheme in host takes precedence. When neither is
+            given, https is used, except for localhost on a port other than 443.
         :type secure: bool
-        :param verify: Whether to verify the server SSL certificate (default: True). Set to False for development with self-signed certificates.
+        :param verify: Deprecated. False turns certificate verification off. Pass ``tls_settings`` with the deployment's CA certificate instead.
         :type verify: bool
         :param token: Refresh token for automatic token management. Can also be set via SCALEOUT_AUTH_TOKEN env var.
         :type token: str
@@ -53,6 +56,9 @@ class Scaleout:
         :type auth_scheme: str
         :param token_endpoint: Token refresh endpoint URL. If not provided, will be constructed from host.
         :type token_endpoint: str
+        :param tls_settings: TLS settings for the connection to the deployment. Defaults to
+            ``TlsSettings.from_env()``.
+        :type tls_settings: TlsSettings
         """
         _protocol, _host, _port, _ = parse_url(host)
         if _protocol is not None and secure is not None:
@@ -69,11 +75,9 @@ class Scaleout:
         port = port if port else _port
 
         if secure is None:
-            if port == 443:
-                secure = True
-                ScaleoutLogger().debug("Port 443 detected, automatically using HTTPS. To use HTTP explicitly, set secure=False.")
-            else:
-                secure = False
+            # Neither the URL nor the secure argument names the scheme, so use the default rule.
+            secure = default_scheme(host, port) == "https"
+            ScaleoutLogger().debug(f"No scheme given for {host}, using {'HTTPS' if secure else 'HTTP'}.")
 
         if port is None:
             port = 443 if secure else 80
@@ -82,7 +86,14 @@ class Scaleout:
         self.host = host
         self.port = port
         self.secure = secure
-        self.verify = verify
+
+        # TLS: the deprecated verify=False turns verification off for REST. self.verify is kept for callers that read it.
+        self.tls_settings = tls_settings or TlsSettings.from_env()
+        if not verify:
+            self.tls_settings = self.tls_settings.with_rest_verify_off("Scaleout(verify=False)")
+        self.verify = self.tls_settings.requests_kwargs()["verify"]
+        self.tls_settings.check_url(self._get_url(""))
+
         self.access_token_provider = access_token_provider
         self.auth_scheme = auth_scheme or os.environ.get("SCALEOUT_AUTH_SCHEME", "Bearer")
         self.token_manager = None  # kept for backward compatibility
@@ -110,7 +121,7 @@ class Scaleout:
         if token:
             server_url = self._get_url("")
             try:
-                self._login = Login(server_url=server_url, credential=token, verify_ssl=verify)
+                self._login = Login(server_url=server_url, credential=token, tls_settings=self.tls_settings)
             except (RuntimeError, requests.exceptions.RequestException) as e:
                 ScaleoutLogger().warning(
                     f"Token authentication failed ({e}). Continuing without authentication — this is expected if the target environment has no auth system."
@@ -121,9 +132,10 @@ class Scaleout:
             protocol = "https"
         else:
             protocol = "http"
+        host = url_host(self.host)
         if self.port:
-            return f"{protocol}://{self.host}:{self.port}/{endpoint}"
-        return f"{protocol}://{self.host}/{endpoint}"
+            return f"{protocol}://{host}:{self.port}/{endpoint}"
+        return f"{protocol}://{host}/{endpoint}"
 
     def _get_url_api_v1(self, endpoint):
         return self._get_url(f"api/v1/{endpoint}")
@@ -187,7 +199,7 @@ class Scaleout:
             init_url,
             json={"file_name": file_name, "file_size": file_size, "chunk_size": chunk_size},
             headers=headers,
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
         )
         init_response.raise_for_status()
 
@@ -209,19 +221,19 @@ class Scaleout:
                 chunk_headers["X-Chunk-Index"] = str(chunk_index)
 
                 try:
-                    chunk_resp = requests.post(chunk_url, data=chunk_data, headers=chunk_headers, verify=self.verify)
+                    chunk_resp = requests.post(chunk_url, data=chunk_data, headers=chunk_headers, **self.tls_settings.requests_kwargs())
                     chunk_resp.raise_for_status()
                 except requests.exceptions.HTTPError as e:
                     if getattr(e, "response", None) is not None and e.response.status_code == 413:
                         abort_url = self._get_url_api_v1(f"file-upload/{upload_id}/abort")
-                        requests.post(abort_url, headers=headers, verify=self.verify)
+                        requests.post(abort_url, headers=headers, **self.tls_settings.requests_kwargs())
                     raise
 
                 chunk_index += 1
 
         # 3. Complete Upload
         complete_url = self._get_url_api_v1(f"file-upload/{upload_id}/complete")
-        complete_resp = requests.post(complete_url, headers=headers, verify=self.verify)
+        complete_resp = requests.post(complete_url, headers=headers, **self.tls_settings.requests_kwargs())
         complete_resp.raise_for_status()
 
         json_resp = complete_resp.json()
@@ -241,7 +253,7 @@ class Scaleout:
         :return: Client.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"clients/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"clients/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -259,7 +271,7 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("clients/"), verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(self._get_url_api_v1("clients/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
 
         _json = response.json()
 
@@ -274,7 +286,7 @@ class Scaleout:
         _params = {}
         if only_active:
             _params["status"] = "online"
-        response = requests.get(self._get_url_api_v1("clients/count"), params=_params, verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("clients/count"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -291,7 +303,7 @@ class Scaleout:
         """
         _params = {"checksum": "true" if checksum else "false"}
 
-        response = requests.get(self._get_url_api_v1("clients/config"), params=_params, verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("clients/config"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -316,7 +328,9 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("clients/"), params=_params, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(
+            self._get_url_api_v1("clients/"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers)
+        )
 
         _json = response.json()
 
@@ -332,7 +346,7 @@ class Scaleout:
         :return: Combiner.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"combiners/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"combiners/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -350,7 +364,7 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("combiners/"), verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(self._get_url_api_v1("combiners/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
 
         _json = response.json()
 
@@ -362,7 +376,7 @@ class Scaleout:
         :return: The number of combiners.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("combiners/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("combiners/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -384,7 +398,7 @@ class Scaleout:
         response = requests.patch(
             self._get_url_api_v1(f"combiners/{id}"),
             json={"public_hostname": public_hostname},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -405,7 +419,7 @@ class Scaleout:
         :return: Command.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"commands/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"commands/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -430,7 +444,9 @@ class Scaleout:
         if parent_correlation_id:
             _params["parent_correlation_id"] = parent_correlation_id
 
-        response = requests.get(self._get_url_api_v1("commands/"), verify=self.verify, headers=self._get_headers(additional_headers), params=_params)
+        response = requests.get(
+            self._get_url_api_v1("commands/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers), params=_params
+        )
 
         _json = response.json()
 
@@ -448,7 +464,7 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("commands/roots"), verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(self._get_url_api_v1("commands/roots"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
 
         _json = response.json()
 
@@ -460,7 +476,7 @@ class Scaleout:
         :return: The number of commands.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("commands/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("commands/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -474,7 +490,7 @@ class Scaleout:
         :return: The status of the controller.
         :rtype: dict
         """
-        response = requests.get(self._get_url("get_controller_status"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url("get_controller_status"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -490,7 +506,7 @@ class Scaleout:
         :return: Model.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"models/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"models/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -515,7 +531,9 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("models/"), params=_params, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(
+            self._get_url_api_v1("models/"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers)
+        )
 
         _json = response.json()
 
@@ -527,7 +545,7 @@ class Scaleout:
         :return: The number of models.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("models/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("models/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -541,7 +559,7 @@ class Scaleout:
         """
         additional_headers = {"X-Limit": "1", "X-Sort-Key": "committed_at", "X-Sort-Order": "desc"}
 
-        response = requests.get(self._get_url_api_v1("models/"), verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(self._get_url_api_v1("models/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
         _json = response.json()
 
         if "result" in _json and len(_json["result"]) > 0:
@@ -573,7 +591,9 @@ class Scaleout:
         _include_self_str: str = "true" if include_self else "false"
 
         response = requests.get(
-            self._get_url_api_v1(f"models/{id}/ancestors?include_self={_include_self_str}"), verify=self.verify, headers=self._get_headers(additional_headers)
+            self._get_url_api_v1(f"models/{id}/ancestors?include_self={_include_self_str}"),
+            **self.tls_settings.requests_kwargs(),
+            headers=self._get_headers(additional_headers),
         )
         _json = response.json()
 
@@ -589,7 +609,7 @@ class Scaleout:
         :return: Message with success or failure.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"models/{id}/download"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"models/{id}/download"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         if response.status_code == 200:
             with open(path, "wb") as file:
@@ -615,14 +635,19 @@ class Scaleout:
         else:
             raise RuntimeError("Unsupported file type. Only .npz and .bin files are supported.")
 
-        response = requests.put(self._get_url_api_v1("helpers/active"), json={"helper": helper}, verify=self.verify, headers=self._get_headers())
+        response = requests.put(
+            self._get_url_api_v1("helpers/active"), json={"helper": helper}, **self.tls_settings.requests_kwargs(), headers=self._get_headers()
+        )
         if response.status_code >= 400:
             raise RuntimeError(f"Failed to set active helper: {response.json().get('message', response.text)}")
 
         file_token = self._perform_chunked_upload(path)
 
         response = requests.post(
-            self._get_url_api_v1("models/"), data={"helper": helper, "file_token": file_token}, verify=self.verify, headers=self._get_headers()
+            self._get_url_api_v1("models/"),
+            data={"helper": helper, "file_token": file_token},
+            **self.tls_settings.requests_kwargs(),
+            headers=self._get_headers(),
         )
         if response.status_code >= 400:
             raise RuntimeError(response.json().get("message", response.text))
@@ -638,7 +663,7 @@ class Scaleout:
         :return: Package.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"packages/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"packages/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -656,7 +681,7 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("packages/"), verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(self._get_url_api_v1("packages/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
 
         _json = response.json()
 
@@ -668,7 +693,7 @@ class Scaleout:
         :return: The number of packages.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("packages/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("packages/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -680,7 +705,7 @@ class Scaleout:
         :return: Package.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("packages/active"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("packages/active"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -692,7 +717,7 @@ class Scaleout:
         :return: The checksum.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("packages/checksum"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("packages/checksum"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -706,7 +731,7 @@ class Scaleout:
         :return: Message with success or failure.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("packages/download"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("packages/download"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
         if response.status_code == 200:
             with open(path, "wb") as file:
                 file.write(response.content)
@@ -736,7 +761,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1("packages/"),
             data=data,
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -754,7 +779,7 @@ class Scaleout:
         :return: Round (config and metrics).
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"rounds/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"rounds/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -776,7 +801,9 @@ class Scaleout:
         if filter:
             params.update({k: str(v) for k, v in filter.items()})
 
-        response = requests.get(self._get_url_api_v1("rounds/"), verify=self.verify, headers=self._get_headers(additional_headers), params=params)
+        response = requests.get(
+            self._get_url_api_v1("rounds/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers), params=params
+        )
 
         _json = response.json()
 
@@ -788,7 +815,7 @@ class Scaleout:
         :return: The number of rounds.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("rounds/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("rounds/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -807,14 +834,14 @@ class Scaleout:
         :rtype: dict
         """
         if name:
-            response = requests.get(self._get_url_api_v1(f"sessions?name={name}"), verify=self.verify, headers=self._get_headers())
+            response = requests.get(self._get_url_api_v1(f"sessions?name={name}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
             _json = response.json()
             if "result" in _json and len(_json["result"]) > 0:
                 _json = _json["result"][0]
             else:
                 _json = {"message": "Session not found."}
         elif id:
-            response = requests.get(self._get_url_api_v1(f"sessions/{id}"), verify=self.verify, headers=self._get_headers())
+            response = requests.get(self._get_url_api_v1(f"sessions/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
             _json = response.json()
         else:
             _json = {"message": "No id or name provided."}
@@ -839,7 +866,7 @@ class Scaleout:
         if name:
             url += f"?name={name}"
 
-        response = requests.get(url, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(url, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
 
         _json = response.json()
 
@@ -851,7 +878,7 @@ class Scaleout:
         :return: The number of sessions.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("sessions/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("sessions/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -889,7 +916,7 @@ class Scaleout:
 
         url = self._get_url_api_v1("control/run_command")
         data = {"command_type": command_type, "synchronous": synchronous, "timeout": timeout, "client_ids": client_ids, "parameters": parameters or {}}
-        response = requests.post(url, json=data, verify=self.verify, headers=self._get_headers())
+        response = requests.post(url, json=data, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
         if response.status_code == 200:
             return response.json()
         else:
@@ -941,7 +968,7 @@ class Scaleout:
         """
         if model_id is None:
             additional_headers = {"X-Limit": "1", "X-Sort-Key": "committed_at", "X-Sort-Order": "desc", "allow_training": "true"}
-            response = requests.get(self._get_url_api_v1("models/"), verify=self.verify, headers=self._get_headers(additional_headers))
+            response = requests.get(self._get_url_api_v1("models/"), **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers))
             if response.status_code == 200:
                 json = response.json()
                 if "result" in json and len(json["result"]) > 0:
@@ -952,7 +979,7 @@ class Scaleout:
                 return {"message": "No models found in the repository"}
 
         if helper is None:
-            response = requests.get(self._get_url_api_v1("helpers/active"), verify=self.verify, headers=self._get_headers())
+            response = requests.get(self._get_url_api_v1("helpers/active"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
             if response.status_code == 400:
                 helper = "numpyhelper"
             elif response.status_code == 200:
@@ -980,7 +1007,7 @@ class Scaleout:
                     "server_functions": None if server_functions is None else inspect.getsource(server_functions),
                 },
             },
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -993,7 +1020,7 @@ class Scaleout:
                     "rounds": rounds,
                     "round_timeout": round_timeout,
                 },
-                verify=self.verify,
+                **self.tls_settings.requests_kwargs(),
                 headers=self._get_headers(),
             )
             # Try to parse JSON, but handle the case where it fails
@@ -1041,7 +1068,7 @@ class Scaleout:
                 "rounds": rounds,
                 "round_timeout": round_timeout,
             },
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1059,7 +1086,7 @@ class Scaleout:
         :return: Status.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"statuses/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"statuses/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -1098,7 +1125,9 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("statuses/"), params=_params, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(
+            self._get_url_api_v1("statuses/"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers)
+        )
 
         _json = response.json()
 
@@ -1110,7 +1139,7 @@ class Scaleout:
         :return: The number of statuses.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1("statuses/count"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("statuses/count"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -1126,7 +1155,7 @@ class Scaleout:
         :return: Validation.
         :rtype: dict
         """
-        response = requests.get(self._get_url_api_v1(f"validations/{id}"), verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1(f"validations/{id}"), **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -1186,7 +1215,9 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("validations/"), params=_params, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(
+            self._get_url_api_v1("validations/"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers)
+        )
 
         _json = response.json()
 
@@ -1252,7 +1283,9 @@ class Scaleout:
         if n_max:
             additional_headers["X-Limit"] = str(n_max)
 
-        response = requests.get(self._get_url_api_v1("metrics/"), params=_params, verify=self.verify, headers=self._get_headers(additional_headers))
+        response = requests.get(
+            self._get_url_api_v1("metrics/"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers(additional_headers)
+        )
 
         return response.json()
 
@@ -1265,7 +1298,7 @@ class Scaleout:
         _params = {}
         if session_id:
             _params["session_id"] = session_id
-        response = requests.get(self._get_url_api_v1("metrics/count"), params=_params, verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("metrics/count"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         return response.json()
 
@@ -1278,7 +1311,7 @@ class Scaleout:
         _params = {}
         if session_id:
             _params["session_id"] = session_id
-        response = requests.get(self._get_url_api_v1("validations/count"), params=_params, verify=self.verify, headers=self._get_headers())
+        response = requests.get(self._get_url_api_v1("validations/count"), params=_params, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
 
         _json = response.json()
 
@@ -1297,7 +1330,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1("validations/start"),
             json={"session_id": session_id, "model_id": model_id},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1324,7 +1357,7 @@ class Scaleout:
         if len(entity_list) == 0:
             raise ValueError("entity_list must not be empty")
         json = {"node_ids": entity_list}
-        response = requests.post(self._get_url_api_v1("attributes/current"), json=json, verify=self.verify, headers=self._get_headers())
+        response = requests.post(self._get_url_api_v1("attributes/current"), json=json, **self.tls_settings.requests_kwargs(), headers=self._get_headers())
         _json = response.json()
         return _json
 
@@ -1345,7 +1378,7 @@ class Scaleout:
         :rtype: dict
         """
         url = self._get_url_api_v1("attributes/")
-        response = requests.post(url, json=attribute, headers=self._get_headers(), verify=self.verify)
+        response = requests.post(url, json=attribute, headers=self._get_headers(), **self.tls_settings.requests_kwargs())
         response.raise_for_status()
         return response.json()
 
@@ -1369,7 +1402,7 @@ class Scaleout:
         :rtype: dict
         """
         url = self._get_url_api_v1("statuses/")
-        response = requests.post(url, json=status, headers=self._get_headers(), verify=self.verify)
+        response = requests.post(url, json=status, headers=self._get_headers(), **self.tls_settings.requests_kwargs())
         response.raise_for_status()
         return response.json()
 
@@ -1390,7 +1423,7 @@ class Scaleout:
             url,
             json={"entity_id": entity_id},
             headers=self._get_headers(),
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
         )
         response.raise_for_status()
         return response.json()
@@ -1406,7 +1439,7 @@ class Scaleout:
         """
         response = requests.post(
             self._get_url_api_v1("control/continue"),
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1425,7 +1458,7 @@ class Scaleout:
         """
         response = requests.post(
             self._get_url_api_v1("control/stop"),
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1447,7 +1480,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1(f"commands/{correlation_id}/skip"),
             json={"correlation_id": correlation_id},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1466,7 +1499,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1(f"commands/{correlation_id}/stop"),
             json={"correlation_id": correlation_id},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1489,7 +1522,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1(f"models/{model_id}/stage"),
             json={"client_ids": client_ids},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 
@@ -1515,7 +1548,7 @@ class Scaleout:
         response = requests.post(
             self._get_url_api_v1("control/start_inference"),
             json={"model_id": model_id, "synchronous": synchronous, "timeout": timeout, "parameters": parameters, "client_ids": client_ids},
-            verify=self.verify,
+            **self.tls_settings.requests_kwargs(),
             headers=self._get_headers(),
         )
 

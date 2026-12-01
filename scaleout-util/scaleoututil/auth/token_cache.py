@@ -7,7 +7,9 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+from scaleoututil.config import SCALEOUT_PERSIST_TOKENS
 from scaleoututil.logging import ScaleoutLogger
+import contextlib
 
 
 class TokenCache:
@@ -114,7 +116,7 @@ class TokenCache:
             return
 
         # Check if token persistence is disabled
-        if os.environ.get("SCALEOUT_PERSIST_TOKENS", "true").lower() in ("false", "0", "no"):
+        if not SCALEOUT_PERSIST_TOKENS:
             ScaleoutLogger().debug("Token persistence disabled via SCALEOUT_PERSIST_TOKENS environment variable")
             return
 
@@ -150,10 +152,8 @@ class TokenCache:
                 ScaleoutLogger().debug(f"Saved tokens to cache: {self.cache_file}")
             except Exception:
                 # Clean up temp file if something went wrong
-                try:
+                with contextlib.suppress(Exception):
                     os.unlink(temp_path)
-                except Exception:
-                    pass
                 raise
 
         except Exception as e:

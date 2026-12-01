@@ -16,6 +16,7 @@ Legacy `TelemetryMessage` flows go through the unary `GrpcTransportAdapter`
 
 from __future__ import annotations
 
+import contextlib
 import queue
 import threading
 import time
@@ -204,10 +205,9 @@ class BaseStreamingRecordAdapter(ABC):
             self._recv_thread = None
 
         if outbound is not None:
-            try:
+            # call.cancel() below will kill the stream regardless
+            with contextlib.suppress(queue.Full):
                 outbound.put_nowait(_STOP)
-            except queue.Full:  # call.cancel() below will kill the stream regardless
-                pass
         if call is not None:
             try:
                 call.cancel()
@@ -223,10 +223,9 @@ class BaseStreamingRecordAdapter(ABC):
         self._adapter_outstanding = 0
 
         if self._outbound is not None:
-            try:
+            # call.cancel() below will kill the stream regardless
+            with contextlib.suppress(queue.Full):
                 self._outbound.put_nowait(_STOP)
-            except queue.Full:  # call.cancel() below will kill the stream regardless
-                pass
         if self._call is not None:
             try:
                 self._call.cancel()
@@ -242,10 +241,9 @@ class BaseStreamingRecordAdapter(ABC):
             self._call = self._open_stream(self._request_iterator(outbound))
         except grpc.RpcError as e:
             if grpc_needs_reconnect(e):
-                try:
+                # Best-effort; original RpcError is re-raised regardless
+                with contextlib.suppress(Exception):
                     self._handler._reconnect_channel()
-                except Exception:  # best-effort; original RpcError is re-raised regardless
-                    pass
             raise
         self._broken = False
         self._recv_thread = threading.Thread(

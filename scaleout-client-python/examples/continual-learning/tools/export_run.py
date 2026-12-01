@@ -118,7 +118,7 @@ def _get(client, path, params=None, sort_key="committed_at"):
         "X-Sort-Order": "asc",
         "X-Limit": LIMIT,
     }
-    resp = requests.get(client._get_url_api_v1(path), headers=headers, params=params or {}, verify=client.verify)
+    resp = requests.get(client._get_url_api_v1(path), headers=headers, params=params or {}, **client.tls_settings.requests_kwargs())
     resp.raise_for_status()
     return resp.json()
 

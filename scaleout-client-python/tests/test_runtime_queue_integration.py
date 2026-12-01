@@ -6,7 +6,6 @@ a queue tears it down in teardown to avoid leaked drainer threads.
 
 from __future__ import annotations
 
-import threading
 import time
 import unittest
 from contextlib import contextmanager

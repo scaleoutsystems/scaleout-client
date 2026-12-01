@@ -92,13 +92,27 @@ class TestScaleoutInitialization(unittest.TestCase):
         self.assertFalse(client.secure)
         self.assertEqual(client.port, 8080)
 
-    def test_no_port_no_secure_defaults_to_http_80(self):
-        """Test that no port and no secure parameter defaults to HTTP on port 80."""
+    def test_no_port_no_secure_defaults_to_https_443(self):
+        """Test that no port and no secure parameter defaults to HTTPS on port 443."""
         client = Scaleout(host="example.com")
-        
+
         self.assertEqual(client.host, "example.com")
+        self.assertTrue(client.secure)
+        self.assertEqual(client.port, 443)
+
+    def test_localhost_defaults_to_http_80(self):
+        """Test that localhost without a scheme defaults to HTTP on port 80."""
+        client = Scaleout(host="localhost")
+
         self.assertFalse(client.secure)
         self.assertEqual(client.port, 80)
+
+    def test_localhost_port_443_defaults_to_https(self):
+        """Test that port 443 means HTTPS, also on localhost."""
+        client = Scaleout(host="localhost:443")
+
+        self.assertTrue(client.secure)
+        self.assertEqual(client.port, 443)
 
     def test_protocol_overrides_secure_parameter(self):
         """Test that protocol in host URL overrides secure parameter."""
@@ -139,12 +153,12 @@ class TestScaleoutInitialization(unittest.TestCase):
             self.assertFalse(client.secure)
             self.assertEqual(client.port, 80)
 
-    def test_custom_port_no_secure_defaults_to_http(self):
-        """Test that custom port without secure parameter defaults to HTTP."""
+    def test_custom_port_no_secure_defaults_to_https(self):
+        """Test that custom port without secure parameter defaults to HTTPS."""
         client = Scaleout(host="example.com", port=9000)
-        
+
         self.assertEqual(client.host, "example.com")
-        self.assertFalse(client.secure)
+        self.assertTrue(client.secure)
         self.assertEqual(client.port, 9000)
 
     def test_port_443_with_explicit_secure_false(self):
@@ -174,6 +188,18 @@ class TestScaleoutURLConstruction(unittest.TestCase):
         """Clean up test fixtures."""
         self.token_patch.stop()
         self.cache_patch.stop()
+
+    def test_get_url_ipv6_loopback(self):
+        """An IPv6 host keeps its brackets in the URL, and a loopback address uses HTTP."""
+        client = Scaleout(host="[::1]:8092")
+
+        self.assertEqual(client._get_url("api/test"), "http://[::1]:8092/api/test")
+
+    def test_get_url_loopback_address_uses_http(self):
+        """Any loopback address counts as the local host."""
+        client = Scaleout(host="127.0.0.2:8092")
+
+        self.assertEqual(client._get_url("api/test"), "http://127.0.0.2:8092/api/test")
 
     def test_get_url_https_with_port(self):
         """Test URL construction for HTTPS with explicit port."""
@@ -365,7 +391,7 @@ class TestScaleoutTokenEndpoint(unittest.TestCase):
 
     def test_token_endpoint_constructed_https(self):
         """Test Login is initialised with the correct server_url for HTTPS."""
-        client = Scaleout(host="example.com", secure=True, token="test-token")
+        Scaleout(host="example.com", secure=True, token="test-token")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -373,7 +399,7 @@ class TestScaleoutTokenEndpoint(unittest.TestCase):
 
     def test_token_endpoint_constructed_http(self):
         """Test Login is initialised with the correct server_url for HTTP."""
-        client = Scaleout(host="example.com", secure=False, token="test-token")
+        Scaleout(host="example.com", secure=False, token="test-token")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -381,7 +407,7 @@ class TestScaleoutTokenEndpoint(unittest.TestCase):
 
     def test_token_endpoint_with_custom_port(self):
         """Test Login is initialised with the correct server_url for a custom port."""
-        client = Scaleout(host="example.com", port=8443, secure=True, token="test-token")
+        Scaleout(host="example.com", port=8443, secure=True, token="test-token")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -536,7 +562,7 @@ class TestScaleoutEnvironmentVariables(unittest.TestCase):
     def test_token_from_env_var(self):
         """Test token is loaded from SCALEOUT_AUTH_TOKEN env var."""
         os.environ['SCALEOUT_AUTH_TOKEN'] = "env-token"
-        client = Scaleout(host="example.com")
+        Scaleout(host="example.com")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -545,7 +571,7 @@ class TestScaleoutEnvironmentVariables(unittest.TestCase):
     def test_token_parameter_overrides_env_var(self):
         """Test that explicit token parameter overrides env var."""
         os.environ['SCALEOUT_AUTH_TOKEN'] = "env-token"
-        client = Scaleout(host="example.com", token="param-token")
+        Scaleout(host="example.com", token="param-token")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -553,7 +579,7 @@ class TestScaleoutEnvironmentVariables(unittest.TestCase):
 
     def test_token_with_scheme_prefix_is_cleaned(self):
         """Test that token with 'Bearer ' prefix is cleaned before passing to Login."""
-        client = Scaleout(host="example.com", token="Bearer some-token-value")
+        Scaleout(host="example.com", token="Bearer some-token-value")
 
         self.mock_login.assert_called_once()
         call_kwargs = self.mock_login.call_args[1]
@@ -663,7 +689,7 @@ class TestScaleoutTokenManagerFailureFallback(unittest.TestCase):
         """Test that a warning is logged when falling back to unauthenticated mode."""
         with patch('scaleoututil.api.client.Login', side_effect=RuntimeError("Token refresh failed")):
             with patch('scaleoututil.api.client.ScaleoutLogger') as mock_logger:
-                client = Scaleout(host="example.com", token="some-token")
+                Scaleout(host="example.com", token="some-token")
 
                 mock_logger.return_value.warning.assert_called()
                 warning_msg = mock_logger.return_value.warning.call_args[0][0]

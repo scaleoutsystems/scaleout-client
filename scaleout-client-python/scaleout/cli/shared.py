@@ -4,7 +4,7 @@ from typing import Optional, Tuple
 from urllib.parse import urlparse
 
 import click
-from scaleoututil.utils.url import build_url, parse_url
+from scaleoututil.utils.url import build_url, default_scheme, parse_url
 import requests
 import yaml
 import json
@@ -12,8 +12,9 @@ import json
 from scaleoututil.api.client import Scaleout
 from scaleoututil.auth.login import Login
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 
-CONTROLLER_DEFAULTS = {"local_protocol": "http", "protocol": "https", "host": "localhost", "port": 8092, "debug": False}
+CONTROLLER_DEFAULTS = {"host": "localhost", "port": 8092, "debug": False}
 
 
 def _get_validated_home_dir() -> str:
@@ -81,6 +82,44 @@ def apply_config(path: str, config: dict):
         config[key] = val
 
 
+def _cli_tls_options() -> dict:
+    """The global ``--tls-*`` options given to the scaleout command."""
+    ctx = click.get_current_context(silent=True)
+    return (ctx.obj if ctx else None) or {}
+
+
+def cli_tls_settings(no_verify_tls: bool = False) -> TlsSettings:
+    """TLS settings from the global ``--tls-*`` options, falling back to the environment."""
+    options = _cli_tls_options()
+    try:
+        settings = TlsSettings.from_env(
+            ca_path=options.get("tls_ca_path"),
+            cert_path=options.get("tls_cert_path"),
+            key_path=options.get("tls_key_path"),
+            mode=options.get("tls_mode"),
+        )
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None
+    # The deprecated per-command --no-verify-tls flag turns verification off for REST.
+    if no_verify_tls:
+        return settings.with_rest_verify_off("--no-verify-tls")
+    return settings
+
+
+def cli_edge_client_tls_settings() -> TlsSettings:
+    """TLS settings for an edge client started from the CLI."""
+    options = _cli_tls_options()
+    try:
+        return TlsSettings.for_edge_client(
+            ca_path=options.get("tls_ca_path"),
+            cert_path=options.get("tls_cert_path"),
+            key_path=options.get("tls_key_path"),
+            mode=options.get("tls_mode"),
+        )
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None
+
+
 def build_client(protocol: Optional[str], host: Optional[str], port: Optional[str], token: Optional[str], no_verify_tls: bool = False) -> Tuple[str, Scaleout]:
     """Resolve host/token from CLI args + active context and build a :class:`Scaleout` client.
 
@@ -95,10 +134,17 @@ def build_client(protocol: Optional[str], host: Optional[str], port: Optional[st
     """
     explicit_token = token is not None
     base_url, token = complement_with_context(protocol, host, port, token)
-    verify = not no_verify_tls
+    if not base_url:
+        raise click.ClickException("Not logged in. Run 'scaleout login' first, or pass -H/--host.")
+    tls_settings = cli_tls_settings(no_verify_tls)
+    # Fail early when the TLS mode is required and the URL is plaintext.
+    try:
+        tls_settings.check_url(base_url)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None
 
     if not token:
-        return base_url, Scaleout(host=base_url, verify=verify)
+        return base_url, Scaleout(host=base_url, tls_settings=tls_settings)
 
     def _persist_rotation(_access_token: str, refresh_token: str, _expires_at) -> None:
         update_active_context_token(refresh_token)
@@ -107,16 +153,17 @@ def build_client(protocol: Optional[str], host: Optional[str], port: Optional[st
     # (not an explicit --token/--host the user passed for a one-off command).
     on_token_refresh = _persist_rotation if (not explicit_token and not host) else None
 
-    login = Login(server_url=base_url, credential=token, verify_ssl=verify, on_token_refresh=on_token_refresh)
+    login = Login(server_url=base_url, credential=token, on_token_refresh=on_token_refresh, tls_settings=tls_settings)
 
     def access_token_provider() -> Optional[str]:
         try:
             return login.get_access_token()
         except (RuntimeError, requests.exceptions.RequestException) as e:
+            tls_settings.report_certificate_error(e, base_url)
             ScaleoutLogger().debug(f"Could not obtain an access token: {e}")
             return None
 
-    client = Scaleout(host=base_url, verify=verify, access_token_provider=access_token_provider)
+    client = Scaleout(host=base_url, access_token_provider=access_token_provider, tls_settings=tls_settings)
     return base_url, client
 
 
@@ -128,7 +175,11 @@ def call(fn, *args, **kwargs):
     """
     try:
         return fn(*args, **kwargs)
-    except requests.exceptions.RequestException:
+    except requests.exceptions.RequestException as e:
+        # Explain a failed certificate check of the client's deployment.
+        client = getattr(fn, "__self__", None)
+        if isinstance(client, Scaleout):
+            client.tls_settings.report_certificate_error(e, client._get_url("").rstrip("/"))
         return None
 
 
@@ -274,6 +325,7 @@ def get_active_context() -> Optional[int]:
                     # Migration: if old format exists, return None to trigger fallback
                     return None
     except Exception:
+        # An unreadable context file means no active context.
         pass
     return None
 
@@ -459,11 +511,8 @@ def complement_with_defaults(protocol: Optional[str], host: Optional[str], port:
         _protocol, _host, _port, _ = parse_url(host)
         protocol = protocol or _protocol
         port = port or _port
-        if _host in ["localhost", "127.0.0.1"]:
-            if protocol is None:
-                protocol = CONTROLLER_DEFAULTS["local_protocol"]
-        elif protocol is None:
-            protocol = CONTROLLER_DEFAULTS["protocol"]
+        if protocol is None:
+            protocol = default_scheme(_host, port)
         host = _host
         host = build_url(protocol, host, port, "")
     return host

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for ScaleoutLogger behavior."""
 
-import io
 import logging
 import os
 import sys
@@ -18,8 +17,8 @@ class TestScaleoutLogger(unittest.TestCase):
         """Reset singleton and environment before each test."""
         ScaleoutLogger._instance = None
         # Clean up environment variables
-        os.environ.pop("SCALEOUT_LOG_CONSOLE", None)
         os.environ.pop("SCALEOUT_LOG_LEVEL", None)
+        patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", False).start()
         # Clear any existing handlers from the "scaleout" logger
         scaleout_logger = logging.getLogger("scaleout")
         scaleout_logger.handlers.clear()
@@ -28,8 +27,8 @@ class TestScaleoutLogger(unittest.TestCase):
     def tearDown(self):
         """Clean up after each test."""
         ScaleoutLogger._instance = None
-        os.environ.pop("SCALEOUT_LOG_CONSOLE", None)
         os.environ.pop("SCALEOUT_LOG_LEVEL", None)
+        patch.stopall()
 
     def test_library_usage_defaults_to_warning(self):
         """Test that library usage without configuration defaults to WARNING level."""
@@ -63,7 +62,7 @@ class TestScaleoutLogger(unittest.TestCase):
     def test_environment_variable_log_level(self):
         """Test that SCALEOUT_LOG_LEVEL environment variable sets log level."""
         os.environ["SCALEOUT_LOG_LEVEL"] = "DEBUG"
-        os.environ["SCALEOUT_LOG_CONSOLE"] = "true"
+        patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
         
         logger = ScaleoutLogger()
         
@@ -77,7 +76,7 @@ class TestScaleoutLogger(unittest.TestCase):
     def test_invalid_log_level_fallback(self):
         """Test that invalid log level falls back to WARNING with a warning message."""
         os.environ["SCALEOUT_LOG_LEVEL"] = "INVALID_LEVEL"
-        os.environ["SCALEOUT_LOG_CONSOLE"] = "true"
+        patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
         
         # Capture log output
         with patch.object(logging.Logger, 'warning') as mock_warning:
@@ -116,7 +115,7 @@ class TestScaleoutLogger(unittest.TestCase):
 
     def test_redirect_to_stderr_moves_stdout_handler_and_restores_it(self):
         """Test that redirect_to_stderr retargets a stdout StreamHandler to stderr, then back."""
-        os.environ["SCALEOUT_LOG_CONSOLE"] = "true"
+        patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
         logger = ScaleoutLogger()
 
         handler = next(h for h in logger.logger.handlers if isinstance(h, logging.StreamHandler))
@@ -129,18 +128,16 @@ class TestScaleoutLogger(unittest.TestCase):
 
     def test_redirect_to_stderr_restores_stream_on_exception(self):
         """Test that redirect_to_stderr restores stdout even if the with-block raises."""
-        os.environ["SCALEOUT_LOG_CONSOLE"] = "true"
+        patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
         logger = ScaleoutLogger()
         handler = next(h for h in logger.logger.handlers if isinstance(h, logging.StreamHandler))
 
-        try:
+        def fail_inside_redirect():
             with logger.redirect_to_stderr():
                 self.assertIs(handler.stream, sys.stderr)
                 raise ValueError("boom")
-        except ValueError:
-            pass
-        else:
-            self.fail("expected ValueError to propagate")
+
+        self.assertRaises(ValueError, fail_inside_redirect)
 
         self.assertIs(handler.stream, sys.stdout)
 

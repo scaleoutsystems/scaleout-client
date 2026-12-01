@@ -8,6 +8,7 @@ from typing import Optional
 
 from scaleoututil.config import SCALEOUT_ARCHIVE_DIR, SCALEOUT_PACKAGE_EXTRACT_DIR, SCALEOUT_VENV_DIR
 from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.tls_settings import TlsSettings
 from scaleout.client.package_runtime import PackageRuntime
 from scaleoututil.utils.environment import PythonEnv
 from scaleoututil.utils.process import _exec_cmd, _join_commands
@@ -34,9 +35,9 @@ class ImporterPackageRuntime(PackageRuntime):
     :type package_path: str
     """
 
-    def __init__(self, package_path: str, archive_path: str) -> None:
+    def __init__(self, package_path: str, archive_path: str, tls_settings: Optional[TlsSettings] = None) -> None:
         """Initialize the PackageRuntime."""
-        super().__init__(package_path, archive_path)
+        super().__init__(package_path, archive_path, tls_settings)
         self.python_env: Optional[PythonEnv] = None
         self.requires_restart = False
         self._initialized = False

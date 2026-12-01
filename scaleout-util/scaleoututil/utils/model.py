@@ -6,7 +6,7 @@ import tempfile
 import uuid
 import warnings
 import zipfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import BinaryIO, Iterable, Optional
 
 import scaleoututil.grpc.scaleout_pb2 as scaleout_msg
@@ -190,17 +190,13 @@ class ScaleoutModel:
     def _cleanup(self):
         fh = getattr(self, "_file_handle", None)
         if fh is not None:
-            try:
+            with suppress(OSError):
                 fh.close()
-            except OSError:
-                pass
             self._file_handle = None
         zip_path = getattr(self, "_zip_path", None)
         if zip_path and getattr(self, "_zip_is_owned", False):
-            try:
+            with suppress(OSError):
                 os.unlink(zip_path)
-            except OSError:
-                pass
 
     # ------------------------------------------------------------------
     # Convenience property
@@ -439,6 +435,7 @@ class ScaleoutModel:
                     stream.seek(0)
                     return "zip"
         except zipfile.BadZipFile:
+            # Not a ZIP file, so it is the legacy format.
             pass
         stream.seek(0)
         return "legacy"
@@ -454,6 +451,7 @@ class ScaleoutModel:
                 if _METADATA_ENTRY in zf.namelist():
                     return "zip"
         except (zipfile.BadZipFile, OSError):
+            # Not a ZIP file, so it is the legacy format.
             pass
         return "legacy"
 
@@ -519,17 +517,13 @@ class ScaleoutModel:
         shutil.copy2(self._zip_path, file_path)
         # Close the handle to the old path before potentially unlinking it
         if self._file_handle is not None:
-            try:
+            with suppress(OSError):
                 self._file_handle.close()
-            except OSError:
-                pass
             self._file_handle = None
         # Drop old temp if we owned it, then reference the saved file
         if self._zip_is_owned:
-            try:
+            with suppress(OSError):
                 os.unlink(self._zip_path)
-            except OSError:
-                pass
         self._zip_path = file_path
         self._zip_is_owned = False
         self._file_handle = open(file_path, "rb")
@@ -855,10 +849,8 @@ class ScaleoutModelBuilder:
             extra_files=self._extra_files or None,
         )
         if self._loaded_zip_owned and self._loaded_zip_path:
-            try:
+            with suppress(OSError):
                 os.unlink(self._loaded_zip_path)
-            except OSError:
-                pass
         return zip_path, True, metadata
 
     @staticmethod

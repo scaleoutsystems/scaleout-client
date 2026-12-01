@@ -155,7 +155,7 @@ class TestRestartSingleFlightGuard(unittest.TestCase):
         request = self._request("corr-1", force=False)
         request.data = "{}"  # no force, no abort_ongoing_tasks -> hits has_other_tasks() branch
 
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(Exception, "other tasks running"):
             self.runtime._restart_client(request)
 
         # Lock must have been released since no thread was spawned.
