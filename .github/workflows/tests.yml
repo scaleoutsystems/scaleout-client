@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         # The versions in requires-python of both packages.
-        python-version: ['3.11', '3.12', '3.13']
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,9 +39,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       # Installs both packages from this checkout in one step, so the local
-      # scaleoututil meets scaleout's pin on it.
+      # scaleoututil meets scaleout's pin on it, with their dev dependency
+      # groups. pip reads dependency groups from 25.1.
       - name: Install the packages
-        run: python -m pip install './scaleout-util[test]' './scaleout-client-python[test]'
+        run: |
+          python -m pip install --upgrade 'pip>=25.1'
+          python -m pip install ./scaleout-util ./scaleout-client-python \
+            --group scaleout-util/pyproject.toml:dev \
+            --group scaleout-client-python/pyproject.toml:dev
 
       - name: Test scaleoututil
         working-directory: scaleout-util
