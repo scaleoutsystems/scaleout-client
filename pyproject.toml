@@ -1,24 +1,20 @@
+# Development workspace for both packages: `uv sync` installs them editable,
+# with the tools their tests need.
 [project]
 name = "scaleout-client-workspace"
 version = "1.0.0"
-requires-python = "~=3.12.8"
+requires-python = ">=3.11, <3.16"
 dependencies = ["scaleoututil", "scaleout"]
 
 [dependency-groups]
 dev = [
-  "mypy>=1.0.0",
-  "bandit>=1.7.0",
-  "safety>=2.0.0",
-  "pytest>=7.0.0",
-  "pytest-cov>=4.0.0",
-  "mypy-protobuf",
-  "docker>=7.1.0",
+  "pytest==9.2.0",
+  "responses>=0.26.3",
 ]
 
 [tool.uv.workspace]
-members = ["scaleoututil", "scaleout"]
+members = ["scaleout-util", "scaleout-client-python"]
 
 [tool.uv.sources]
-scaleoututil= { path = "scaleout-util", editable = true }
-scaleout  = { path = "scaleout-client-python", editable = true }
-
+scaleoututil = { workspace = true }
+scaleout = { workspace = true }
