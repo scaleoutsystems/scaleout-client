@@ -1,6 +1,6 @@
 """Timezone-aware UTC helpers.
 
-All timestamps exchanged between Scaleout components and stored in the database are aware UTC.
+All timestamps exchanged between Scaleout components and stored by the server are aware UTC.
 """
 
 from datetime import datetime, timezone

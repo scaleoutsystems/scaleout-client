@@ -13,7 +13,7 @@ helper = get_helper(HELPER_MODULE)
 
 def compile_model():
     """Compile the pytorch model.
-  
+
     :return: The compiled model.
     :rtype: torch.nn.Module
     """
@@ -42,12 +42,10 @@ def load_parameters(scaleout_model: ScaleoutModel):
     """
     weights = scaleout_model.get_training_model(helper)
     model = compile_model()
-    
+
     # Convert numpy arrays back to PyTorch state_dict
     params_dict = zip(model.state_dict().keys(), weights)
-    state_dict = collections.OrderedDict(
-        {key: torch.tensor(x) for key, x in params_dict}
-    )
+    state_dict = collections.OrderedDict({key: torch.tensor(x) for key, x in params_dict})
     model.load_state_dict(state_dict, strict=True)
     return model
 

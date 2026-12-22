@@ -14,10 +14,10 @@ from scaleoututil.logging import ScaleoutLogger
 from scaleoututil.tls_get_ca import find_ca, fingerprint, host_names, pem
 from scaleoututil.tls_settings import TLS_MODE_CHOICES
 
-CONTEXT_SETTINGS = dict(
+CONTEXT_SETTINGS = {
     # Support -h as a shortcut for --help
-    help_option_names=["-h", "--help"],
-)
+    "help_option_names": ["-h", "--help"],
+}
 
 
 @click.group(

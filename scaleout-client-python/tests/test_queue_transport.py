@@ -158,6 +158,7 @@ class TestGrpcAdapterDispatch(unittest.TestCase):
         record = grpc_envelope(scaleout_msg.TelemetryMessage(), priority="telemetry")
         # override message_type to something unregistered
         from dataclasses import replace
+
         record = replace(record, message_type="NopeMessage")
         result = self.adapter.send(record)
         self.assertIsInstance(result, PermanentFailure)
@@ -221,6 +222,7 @@ class TestCustomRegistry(unittest.TestCase):
         msg.client_id = "c1"
         record = grpc_envelope(msg, priority="alert")
         from dataclasses import replace
+
         record = replace(record, message_type="CustomMsg")
 
         result = adapter.send(record)

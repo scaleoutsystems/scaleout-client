@@ -11,7 +11,8 @@ def build():
     np.random.seed(42)
     params = np.random.rand(10).astype(np.float32)
     helper.save([params], os.path.join(output_dir, "seed.npz"))
-    print(f"Created seed.npz with 10 random parameters.")
+    print("Created seed.npz with 10 random parameters.")
+
 
 if __name__ == "__main__":
     build()

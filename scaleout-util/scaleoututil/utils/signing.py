@@ -6,7 +6,7 @@ ZIP (``inference_model.bin``, ``metadata.json``, ``training_model.bin``), in
 alphabetical order.  Each entry contributes its name followed by a null-byte
 separator and then its raw bytes.
 
-Signatures are stored in the database (not inside the ZIP file), which allows
+Signatures are stored by the server, separately from the ZIP file, which allows
 signatures to be added to pre-existing immutable models.
 
 Typical usage::

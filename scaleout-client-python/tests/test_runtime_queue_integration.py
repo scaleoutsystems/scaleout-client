@@ -96,7 +96,6 @@ class _FakeHandler:
 
     def disconnect(self):
         self.calls.append(("disconnect", None))
-        return None
 
     def create_metric_message(
         self,
@@ -418,12 +417,15 @@ class TestQueueStoppedOnRunExit(unittest.TestCase):
 
         runtime.task_receiver = _StubTaskReceiver()
 
-        with patch(
-            "scaleout.client.grpc_edge_client_runtime.SCALEOUT_GRACEFUL_CLIENT_CONNECTION",
-            False,
-        ), patch(
-            "scaleout.client.grpc_edge_client_runtime.SCALEOUT_CLIENT_SEND_TELEMETRY",
-            False,
+        with (
+            patch(
+                "scaleout.client.grpc_edge_client_runtime.SCALEOUT_GRACEFUL_CLIENT_CONNECTION",
+                False,
+            ),
+            patch(
+                "scaleout.client.grpc_edge_client_runtime.SCALEOUT_CLIENT_SEND_TELEMETRY",
+                False,
+            ),
         ):
             runtime.run(with_heartbeat=False, with_polling=True)
 
@@ -441,12 +443,14 @@ class TestQueueStoppedOnRunExit(unittest.TestCase):
 
         runtime.task_receiver = _BoomTaskReceiver()
 
-        with patch(
-            "scaleout.client.grpc_edge_client_runtime.SCALEOUT_CLIENT_SEND_TELEMETRY",
-            False,
+        with (
+            patch(
+                "scaleout.client.grpc_edge_client_runtime.SCALEOUT_CLIENT_SEND_TELEMETRY",
+                False,
+            ),
+            self.assertRaises(RuntimeError),
         ):
-            with self.assertRaises(RuntimeError):
-                runtime.run(with_heartbeat=False, with_polling=True)
+            runtime.run(with_heartbeat=False, with_polling=True)
 
         self.assertIsNone(runtime.queue)
         queue_thread.join(timeout=2.0)
@@ -486,6 +490,7 @@ class TestSendTelemetryRecordMode(unittest.TestCase):
         proto.ParseFromString(env.payload)
         self.assertEqual(proto.key, "loss")
         import json as _json
+
         payload = _json.loads(proto.payload)
         self.assertEqual(payload, {"value": 0.5, "step": 12})
 
@@ -502,6 +507,7 @@ class TestSendTelemetryRecordMode(unittest.TestCase):
 
         self.assertEqual(len(records), 2)
         import json as _json
+
         keys_to_value = {r.key: _json.loads(r.payload)["value"] for r in records}
         self.assertAlmostEqual(keys_to_value["loss"], 0.5, places=5)
         self.assertAlmostEqual(keys_to_value["acc"], 0.9, places=5)

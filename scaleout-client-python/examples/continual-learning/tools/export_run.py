@@ -146,7 +146,7 @@ def main() -> int:
     # round_id is a UUID and carries no ordering, so rank the distinct round_ids
     # by first appearance -> 1-indexed round numbers within this session, which
     # is what the server's own round_number counts.
-    round_first_seen = {}
+    round_first_seen: dict[str, str] = {}
     for m in metrics:
         round_first_seen.setdefault(m["round_id"], m["timestamp"])
     round_number = {rid: i + 1 for i, rid in enumerate(sorted(round_first_seen, key=lambda r: round_first_seen[r]))}
@@ -168,7 +168,7 @@ def main() -> int:
         sys.exit(f"No validations found for session {sid}. Has a round finished yet?")
 
     # Rank distinct validated models by first appearance -> round order.
-    first_seen = {}
+    first_seen: dict[str, str] = {}
     for v in vals:
         first_seen.setdefault(v["model_id"], v["timestamp"])
     model_order = sorted(first_seen, key=lambda m: first_seen[m])
@@ -176,7 +176,7 @@ def main() -> int:
 
     # Anchor to the real round numbers from the training metrics when we can,
     # so the export's round_ids line up with what the dashboard shows.
-    base_round = min((r["round_id"] for r in train_rows), default=1)
+    base_round = min(round_number.values(), default=1)
 
     cl_rows = []
     mismatches = 0

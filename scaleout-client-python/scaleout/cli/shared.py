@@ -358,7 +358,7 @@ def get_context_by_index(index: int) -> Optional[dict]:
 def update_active_context_token(new_token: str) -> None:
     """Persist a (rotated) token into the active context in ``contexts.yaml``.
 
-    Called when the SDK refreshes and Hydra rotates the refresh token, so the next CLI
+    Called when the SDK refreshes and the server rotates the refresh token, so the next CLI
     invocation uses the current token and the login survives for the refresh token's lifetime.
     No-op if there is no active context or the token is unchanged.
     """

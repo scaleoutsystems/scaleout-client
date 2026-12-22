@@ -4,15 +4,18 @@ from click.testing import CliRunner
 from scaleout.cli.main import context_cmd, remove_cmd, login
 from unittest.mock import patch, MagicMock
 
+
 @pytest.fixture
 def runner():
     return CliRunner()
+
 
 @pytest.fixture
 def mock_home(tmp_path):
     """Fixture to mock HOME_DIR to a temporary path."""
     with patch("scaleout.cli.shared.HOME_DIR", str(tmp_path)):
         yield tmp_path
+
 
 def setup_config(mock_home, contexts=None, active_index=None):
     """Helper to initialize the .scaleout directory with context and active files."""
@@ -43,9 +46,9 @@ def test_context_list_with_data(runner, mock_home):
         mock_home,
         contexts=[
             {"name": "production", "host": "https://prod.example.com", "token": "prod-token"},
-            {"name": "staging", "host": "https://stage.example.com", "token": "stage-token"}
+            {"name": "staging", "host": "https://stage.example.com", "token": "stage-token"},
         ],
-        active_index=0
+        active_index=0,
     )
 
     result = runner.invoke(context_cmd, [])
@@ -60,13 +63,7 @@ def test_context_list_with_data(runner, mock_home):
 
 def test_context_switch_by_index(runner, mock_home):
     """Test switching context using an index."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[
-            {"name": "ctx0", "host": "http://h0"},
-            {"name": "ctx1", "host": "http://h1"}
-        ]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "ctx0", "host": "http://h0"}, {"name": "ctx1", "host": "http://h1"}])
 
     # Switch to index 1
     result = runner.invoke(context_cmd, ["1"])
@@ -82,13 +79,7 @@ def test_context_switch_by_index(runner, mock_home):
 
 def test_context_switch_by_name(runner, mock_home):
     """Test switching context using a name."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[
-            {"name": "production", "host": "http://h0"},
-            {"name": "staging", "host": "http://h1"}
-        ]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "production", "host": "http://h0"}, {"name": "staging", "host": "http://h1"}])
 
     # Switch to 'staging'
     result = runner.invoke(context_cmd, ["staging"])
@@ -104,10 +95,7 @@ def test_context_switch_by_name(runner, mock_home):
 
 def test_context_switch_invalid_index(runner, mock_home):
     """Test switching context with an out-of-bounds index."""
-    setup_config(
-        mock_home,
-        contexts=[{"name": "ctx0", "host": "http://h0"}]
-    )
+    setup_config(mock_home, contexts=[{"name": "ctx0", "host": "http://h0"}])
 
     result = runner.invoke(context_cmd, ["5"])
 
@@ -118,10 +106,7 @@ def test_context_switch_invalid_index(runner, mock_home):
 
 def test_context_switch_invalid_name(runner, mock_home):
     """Test switching context with a non-existent name."""
-    setup_config(
-        mock_home,
-        contexts=[{"name": "ctx0", "host": "http://h0"}]
-    )
+    setup_config(mock_home, contexts=[{"name": "ctx0", "host": "http://h0"}])
 
     result = runner.invoke(context_cmd, ["nonexistent"])
 
@@ -131,13 +116,7 @@ def test_context_switch_invalid_name(runner, mock_home):
 
 def test_remove_context_by_index(runner, mock_home):
     """Test removing a context using its index."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[
-            {"name": "keep", "host": "http://keep"},
-            {"name": "remove", "host": "http://remove"}
-        ]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "keep", "host": "http://keep"}, {"name": "remove", "host": "http://remove"}])
 
     # Remove index 1 with -y
     result = runner.invoke(remove_cmd, ["1", "-y"])
@@ -153,13 +132,7 @@ def test_remove_context_by_index(runner, mock_home):
 
 def test_remove_context_by_name(runner, mock_home):
     """Test removing a context using its name."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[
-            {"name": "keep", "host": "http://keep"},
-            {"name": "remove-me", "host": "http://remove"}
-        ]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "keep", "host": "http://keep"}, {"name": "remove-me", "host": "http://remove"}])
 
     # Remove 'remove-me' with -y
     result = runner.invoke(remove_cmd, ["remove-me", "-y"])
@@ -175,10 +148,7 @@ def test_remove_context_by_name(runner, mock_home):
 
 def test_remove_context_with_confirmation(runner, mock_home):
     """Test removing a context with interactive confirmation."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[{"name": "ctx0", "host": "http://h0"}]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "ctx0", "host": "http://h0"}])
 
     # Invoke without -y, provide 'y' to prompt
     result = runner.invoke(remove_cmd, ["0"], input="y\n")
@@ -194,17 +164,14 @@ def test_remove_context_with_confirmation(runner, mock_home):
 
 def test_remove_context_cancel_confirmation(runner, mock_home):
     """Test cancelling context removal at the confirmation prompt."""
-    context_dir = setup_config(
-        mock_home,
-        contexts=[{"name": "ctx0", "host": "http://h0"}]
-    )
+    context_dir = setup_config(mock_home, contexts=[{"name": "ctx0", "host": "http://h0"}])
 
     # Invoke without -y, provide 'n' to prompt
     result = runner.invoke(remove_cmd, ["0"], input="n\n")
 
     assert "Are you sure you want to remove this context?" in result.output
     assert "Cancelled" in result.output
-    assert result.exit_code == 0 # click.confirm(abort=False) returns 0 if cancelled
+    assert result.exit_code == 0  # click.confirm(abort=False) returns 0 if cancelled
 
     with open(context_dir / "contexts.yaml", "r") as f:
         remaining = yaml.safe_load(f)
@@ -235,33 +202,23 @@ def test_remove_context_invalid_name(runner, mock_home):
 # Test login command
 # ==============================================================================
 
+
 @patch("scaleout.cli.main.requests.post")
 @patch("scaleout.cli.main.requests.get")
 @patch("scaleout.cli.main.webbrowser.open")
-@patch("scaleout.cli.main.time.sleep") # speed up tests
+@patch("scaleout.cli.main.time.sleep")  # speed up tests
 def test_login_success(mock_sleep, mock_browser, mock_get, mock_post, runner, mock_home):
     """Test the 'scaleout login' flow successfully completes and creates a context."""
     instance_url = "http://test-server"
 
     # Mock Step 1: Init login
-    mock_post.return_value = MagicMock(
-        status_code=200,
-        json=lambda: {
-            "requestId": "req-123",
-            "pollToken": "poll-456",
-            "loginUrl": "http://test-server/login"
-        }
-    )
+    mock_post.return_value = MagicMock(status_code=200, json=lambda: {"requestId": "req-123", "pollToken": "poll-456", "loginUrl": "http://test-server/login"})
 
     # Mock Step 2: Poll for status
     # First call: pending, Second call: done
     mock_get.side_effect = [
         MagicMock(status_code=200, json=lambda: {"status": "pending"}),
-        MagicMock(status_code=200, json=lambda: {
-            "status": "done",
-            "access_token": "secret-token",
-            "api_url": "http://api.test-server"
-        })
+        MagicMock(status_code=200, json=lambda: {"status": "done", "access_token": "secret-token", "api_url": "http://api.test-server"}),
     ]
 
     result = runner.invoke(login, [instance_url])
@@ -289,18 +246,11 @@ def test_login_updates_existing_context(mock_sleep, mock_browser, mock_get, mock
     instance_url = "http://api.test-server"
 
     # Pre-setup an existing context with same name and same host
-    setup_config(
-        mock_home,
-        contexts=[{"name": "api.test-server", "host": instance_url, "token": "old-token"}]
-    )
+    setup_config(mock_home, contexts=[{"name": "api.test-server", "host": instance_url, "token": "old-token"}])
 
     # Mock Login sequence
     mock_post.return_value = MagicMock(status_code=200, json=lambda: {"requestId": "r", "pollToken": "p", "loginUrl": "u"})
-    mock_get.return_value = MagicMock(status_code=200, json=lambda: {
-        "status": "done",
-        "access_token": "new-token",
-        "api_url": instance_url
-    })
+    mock_get.return_value = MagicMock(status_code=200, json=lambda: {"status": "done", "access_token": "new-token", "api_url": instance_url})
 
     result = runner.invoke(login, [instance_url])
 

@@ -106,7 +106,7 @@ def start_http_file_server(content: bytes) -> str:
             self.end_headers()
             self.wfile.write(content)
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     server = _QuietServer(("127.0.0.1", 0), Handler)
@@ -128,7 +128,7 @@ class _OkHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"ok")
 
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
 

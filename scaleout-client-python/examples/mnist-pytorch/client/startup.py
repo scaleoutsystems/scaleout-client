@@ -3,7 +3,6 @@ import sys
 import math
 
 import torch
-import numpy as np
 
 from data import load_data, prepare_data
 from model import load_parameters, save_parameters
@@ -57,7 +56,6 @@ class MyClient:
         :param lr: The learning rate to use.
         :type lr: float
         """
-
         # Load data
         x_train, y_train = load_data(data_path)
         x_train = x_train.to(self.device)
@@ -99,11 +97,7 @@ class MyClient:
                 total += batch_x.size(0)
 
                 if b % 100 == 0:
-                    print(
-                        f"Epoch {epoch}/{epochs} | "
-                        f"Batch {b}/{n_batches} | "
-                        f"Loss: {loss.item():.4f}"
-                    )
+                    print(f"Epoch {epoch}/{epochs} | Batch {b}/{n_batches} | Loss: {loss.item():.4f}")
 
             epoch_loss = running_loss / total
             epoch_acc = correct / total if total > 0 else 0.0
@@ -115,10 +109,7 @@ class MyClient:
                     "training_accuracy": float(epoch_acc),
                 }
             )
-            print(
-                f"Epoch {epoch} finished | "
-                f"Loss: {epoch_loss:.4f} | Acc: {epoch_acc:.4f}"
-            )
+            print(f"Epoch {epoch} finished | Loss: {epoch_loss:.4f} | Acc: {epoch_acc:.4f}")
 
         # Metadata needed for aggregation server side
         metadata = {
@@ -177,4 +168,3 @@ class MyClient:
         }
 
         return report
-

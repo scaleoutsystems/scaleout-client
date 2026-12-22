@@ -60,7 +60,7 @@ class ServerFunctions(ServerFunctionsBase):
             return previous_global
         weighted_sum = [np.zeros_like(param) for param in previous_global]
         total_weight = 0
-        for client_id, (client_parameters, metadata) in client_updates.items():
+        for _client_id, (client_parameters, metadata) in client_updates.items():
             num_examples = metadata.get("num_examples", 1)
             total_weight += num_examples
             for i in range(len(weighted_sum)):

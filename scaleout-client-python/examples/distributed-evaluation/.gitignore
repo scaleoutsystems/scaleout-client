@@ -1,0 +1,4 @@
+package
+.scaleout
+.venv
+client*.yaml

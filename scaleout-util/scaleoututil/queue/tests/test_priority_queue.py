@@ -121,9 +121,7 @@ class TestInMemoryBackendOrdering(unittest.TestCase):
         self.assertEqual(backend.next_record().payload, b"a")
 
     def test_drop_oldest_when_class_capped(self):
-        backend = InMemoryBackend(
-            classes=[PriorityClass(name="P5", priority=40, order=ClassOrder.LIFO, capacity=2)]
-        )
+        backend = InMemoryBackend(classes=[PriorityClass(name="P5", priority=40, order=ClassOrder.LIFO, capacity=2)])
         backend.append(_record("P5", payload=b"a"))
         backend.append(_record("P5", payload=b"b"))
         backend.append(_record("P5", payload=b"c"))  # should evict 'a'
@@ -292,9 +290,9 @@ class TestDecayPolicy(unittest.TestCase):
             clock=clock,
         )
         # three records spaced over time, oldest first
-        backend.append(_record("P5", payload=b"old", enqueued_at=900.0))   # age 100 > 60 → drop
-        backend.append(_record("P5", payload=b"mid", enqueued_at=980.0))   # age 20  → keep
-        backend.append(_record("P5", payload=b"new", enqueued_at=995.0))   # age 5   → keep
+        backend.append(_record("P5", payload=b"old", enqueued_at=900.0))  # age 100 > 60 → drop
+        backend.append(_record("P5", payload=b"mid", enqueued_at=980.0))  # age 20  → keep
+        backend.append(_record("P5", payload=b"new", enqueued_at=995.0))  # age 5   → keep
 
         # LIFO: returns newest first
         self.assertEqual(backend.next_record().payload, b"new")
@@ -506,9 +504,7 @@ class TestPriorityQueueDrainer(unittest.TestCase):
             queue.stop(timeout=2.0)
 
     def test_drop_oldest_under_load(self):
-        queue, adapter, backend = self._make(
-            classes=[PriorityClass(name="P5", priority=40, order=ClassOrder.LIFO, capacity=5)]
-        )
+        queue, adapter, backend = self._make(classes=[PriorityClass(name="P5", priority=40, order=ClassOrder.LIFO, capacity=5)])
         for i in range(50):
             queue.enqueue(_record("P5", payload=f"t{i}".encode()))
         self.assertEqual(backend.stats()["P5"].depth, 5)
@@ -543,9 +539,7 @@ class TestPriorityQueueDrainer(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 1.0)
 
     def test_pass_through_add_remove_class(self):
-        queue, adapter, backend = self._make(
-            classes=[PriorityClass(name="P1", priority=100, order=ClassOrder.FIFO)]
-        )
+        queue, adapter, backend = self._make(classes=[PriorityClass(name="P1", priority=100, order=ClassOrder.FIFO)])
         queue.add_class(PriorityClass(name="P5", priority=40, order=ClassOrder.LIFO))
         self.assertIn("P5", backend.stats())
 

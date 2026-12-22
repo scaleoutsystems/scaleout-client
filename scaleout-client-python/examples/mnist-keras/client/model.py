@@ -66,8 +66,10 @@ def init_seed(out_path="../seed.npz"):
     weights = compile_model().get_weights()
     helper.save(weights, out_path)
 
+
 def build():
     init_seed("seed.npz")
+
 
 if __name__ == "__main__":
     init_seed("../seed.npz")

@@ -99,5 +99,5 @@ def test_concurrent_creation_builds_exactly_once(tmp_path, monkeypatch):
         t.join()
 
     assert errors == {}
-    assert results == {i: True for i in range(4)}
+    assert results == dict.fromkeys(range(4), True)
     assert len(calls) == 1, f"environment built {len(calls)} times, expected exactly 1"

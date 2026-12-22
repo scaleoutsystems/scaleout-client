@@ -26,7 +26,7 @@ class TestCliAuthErrors(unittest.TestCase):
         self.addCleanup(persist_tokens.stop)
 
     @patch("scaleout.cli.shared.complement_with_context", return_value=(None, None))
-    def test_build_client_without_login_says_not_logged_in(self, _):
+    def test_build_client_without_login_says_not_logged_in(self, mock_complement):
         with self.assertRaisesRegex(click.ClickException, "Not logged in. Run 'scaleout login'"):
             build_client(None, None, None, None)
 
@@ -51,7 +51,7 @@ class TestCliAuthErrors(unittest.TestCase):
         self.assertIn("create-enrollment-token", result.output)
 
     @patch("scaleout.cli.client_cmd._enroll_client", side_effect=RuntimeError("Enrollment token is invalid or expired"))
-    def test_start_with_rejected_enrollment_token_does_not_use_it_as_credential(self, _):
+    def test_start_with_rejected_enrollment_token_does_not_use_it_as_credential(self, mock_enroll):
         token = _jwt(role="enrollment", exp=int(time.time()) + 3600)
         result = self.runner.invoke(client_start_cmd, START_ARGS + ["--token", token])
         self.assertNotEqual(result.exit_code, 0)

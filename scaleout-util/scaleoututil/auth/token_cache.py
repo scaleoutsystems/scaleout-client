@@ -15,7 +15,7 @@ import contextlib
 class TokenCache:
     """Manages persistent storage of tokens in the user's home directory.
 
-    Tokens are stored in ~/.scaleout/tokens/{cache_id}.json with the following structure:
+    Tokens are stored in {cache_dir}/{cache_id}.json, by default ~/.scaleout/tokens/{cache_id}.json, with the following structure:
     {
         "access_token": "...",
         "refresh_token": "...",
@@ -41,12 +41,16 @@ class TokenCache:
 
         Args:
             cache_id: Unique identifier for the cache file (e.g., client_id or "api-client")
-            cache_dir: Optional custom cache directory (defaults to ~/.scaleout/tokens)
+            cache_dir: Optional custom cache directory. Defaults to SCALEOUT_TOKEN_CACHE_DIR if set,
+                otherwise $SCALEOUT_HOME_DIR/.scaleout/tokens, otherwise ~/.scaleout/tokens
 
         """
         self.cache_id = cache_id
         self._cache_available = False  # Track if cache directory is usable
+        self._unavailable_error: Optional[Exception] = None
 
+        if not cache_dir:
+            cache_dir = os.environ.get("SCALEOUT_TOKEN_CACHE_DIR")
         if cache_dir:
             self.cache_dir = Path(cache_dir)
         else:
@@ -72,10 +76,26 @@ class TokenCache:
             self.cache_file = self.cache_dir / f"{cache_id}.json"
 
         except (PermissionError, OSError) as e:
+            self._unavailable_error = e
             ScaleoutLogger().warning(
                 f"Token cache directory unavailable ({e}). Token caching disabled. Set SCALEOUT_TOKEN_CACHE_DIR to a writable directory to enable caching."
             )
             self.cache_file = None
+
+    def save_problem(self) -> Optional[str]:
+        """Say why save() would not store tokens.
+
+        Returns:
+            A short reason, or None if the cache can store tokens
+
+        """
+        if not SCALEOUT_PERSIST_TOKENS:
+            return "token persistence is disabled (SCALEOUT_PERSIST_TOKENS=false)"
+        if not self._cache_available:
+            return f"the token cache directory {self.cache_dir} cannot be created: {self._unavailable_error}"
+        if not os.access(self.cache_dir, os.W_OK):
+            return f"the token cache directory {self.cache_dir} is not writable"
+        return None
 
     def load(self) -> Optional[Dict[str, Any]]:
         """Load tokens from cache file.
@@ -101,7 +121,7 @@ class TokenCache:
             ScaleoutLogger().warning(f"Failed to load token cache: {e}")
             return None
 
-    def save(self, access_token: str, refresh_token: str, expires_at: Optional[datetime] = None) -> None:
+    def save(self, access_token: str, refresh_token: str, expires_at: Optional[datetime] = None) -> bool:
         """Save tokens to cache file.
 
         Args:
@@ -109,16 +129,19 @@ class TokenCache:
             refresh_token: Refresh token to store
             expires_at: Optional expiration datetime (UTC)
 
+        Returns:
+            True if the tokens were written, False if the cache is unavailable or persistence is disabled
+
         """
         # Check if cache directory is available
         if not self._cache_available or not self.cache_file:
             ScaleoutLogger().debug("Token cache unavailable, skipping save")
-            return
+            return False
 
         # Check if token persistence is disabled
         if not SCALEOUT_PERSIST_TOKENS:
             ScaleoutLogger().debug("Token persistence disabled via SCALEOUT_PERSIST_TOKENS environment variable")
-            return
+            return False
 
         # Show security warning once per process
         if not TokenCache._security_warning_shown:
@@ -150,6 +173,7 @@ class TokenCache:
                 os.replace(temp_path, self.cache_file)
 
                 ScaleoutLogger().debug(f"Saved tokens to cache: {self.cache_file}")
+                return True
             except Exception:
                 # Clean up temp file if something went wrong
                 with contextlib.suppress(Exception):

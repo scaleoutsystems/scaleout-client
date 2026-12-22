@@ -54,20 +54,19 @@ class TestCLIDelegation(unittest.TestCase):
 
     def test_commands_build_client_and_delegate(self):
         for module, command, args, method in DELEGATION_CASES:
-            with self.subTest(command=command.name):
-                with ExitStack() as stack:
-                    mock_build = stack.enter_context(patch(f"{module}.build_client"))
-                    mock_render = stack.enter_context(patch(f"{module}.render_response"))
-                    mock_client = MagicMock()
-                    mock_build.return_value = ("http://localhost:8092", mock_client)
-                    mock_render.return_value = 0
+            with self.subTest(command=command.name), ExitStack() as stack:
+                mock_build = stack.enter_context(patch(f"{module}.build_client"))
+                mock_render = stack.enter_context(patch(f"{module}.render_response"))
+                mock_client = MagicMock()
+                mock_build.return_value = ("http://localhost:8092", mock_client)
+                mock_render.return_value = 0
 
-                    result = self.runner.invoke(command, args)
+                result = self.runner.invoke(command, args)
 
-                    self.assertEqual(result.exit_code, 0, msg=result.output)
-                    mock_build.assert_called_once()
-                    getattr(mock_client, method).assert_called_once()
-                    mock_render.assert_called_once()
+                self.assertEqual(result.exit_code, 0, msg=result.output)
+                mock_build.assert_called_once()
+                getattr(mock_client, method).assert_called_once()
+                mock_render.assert_called_once()
 
     def test_reporting_commands_delegate_and_report(self):
         """Mutation commands that return a {"message": ...} payload delegate to the SDK and print the message.
@@ -80,18 +79,17 @@ class TestCLIDelegation(unittest.TestCase):
             ("scaleout.cli.session_cmd", stop_session, [], "stop_current_command", ()),
         ]
         for module, command, args, method, expected_args in reporting_cases:
-            with self.subTest(command=command.name):
-                with patch(f"{module}.build_client") as mock_build:
-                    mock_client = MagicMock()
-                    getattr(mock_client, method).return_value = {"message": "done ok"}
-                    mock_build.return_value = ("http://localhost:8092", mock_client)
+            with self.subTest(command=command.name), patch(f"{module}.build_client") as mock_build:
+                mock_client = MagicMock()
+                getattr(mock_client, method).return_value = {"message": "done ok"}
+                mock_build.return_value = ("http://localhost:8092", mock_client)
 
-                    result = self.runner.invoke(command, args)
+                result = self.runner.invoke(command, args)
 
-                    self.assertEqual(result.exit_code, 0, msg=result.output)
-                    mock_build.assert_called_once()
-                    getattr(mock_client, method).assert_called_once_with(*expected_args)
-                    self.assertIn("done ok", result.output)
+                self.assertEqual(result.exit_code, 0, msg=result.output)
+                mock_build.assert_called_once()
+                getattr(mock_client, method).assert_called_once_with(*expected_args)
+                self.assertIn("done ok", result.output)
 
 
 class TestBuildClientArguments(unittest.TestCase):
@@ -226,7 +224,7 @@ class TestUpdateActiveContextToken(unittest.TestCase):
         self.assertEqual(written[0]["token"], "a-tok")  # others untouched
 
     @patch("scaleout.cli.shared.get_active_context", return_value=None)
-    def test_no_active_context_is_noop(self, _mock_active):
+    def test_no_active_context_is_noop(self, mock_active):
         with patch("builtins.open", mock_open()) as m:
             update_active_context_token("new")
         m.assert_not_called()

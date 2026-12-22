@@ -1,10 +1,9 @@
 import os
 import sys
-import math
+import time
 import yaml
 
 import torch
-import numpy as np
 
 from data import load_data, prepare_data
 from model import load_parameters_into, save_parameters, compile_model
@@ -110,8 +109,8 @@ class MyClient:
         with BatchMemoryManager(
             data_loader=self.train_loader, max_physical_batch_size=self.dp_settings["max_physical_batch_size"], optimizer=self.optimizer
         ) as memory_safe_data_loader:
-            for epoch in range(self.dp_settings["epochs"]):
-                for i, (images, target) in enumerate(memory_safe_data_loader):
+            for _epoch in range(self.dp_settings["epochs"]):
+                for images, target in memory_safe_data_loader:
                     if images.shape[0] == 0:
                         continue
                     self.optimizer.zero_grad()
@@ -154,9 +153,6 @@ class MyClient:
         :param lr: The learning rate to use.
         :type lr: float
         """
-
-        import time
-
         t0 = time.time()
 
         load_parameters_into(self.model, scaleout_model)
@@ -235,4 +231,3 @@ class MyClient:
         }
 
         return report
-

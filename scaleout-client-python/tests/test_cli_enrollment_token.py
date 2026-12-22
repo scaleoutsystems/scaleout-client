@@ -17,8 +17,8 @@ class TestCreateEnrollmentToken(unittest.TestCase):
     def setUp(self):
         self.runner = CliRunner()
 
-    @patch('scaleout.cli.client_cmd.requests.post')
-    @patch('scaleout.cli.client_cmd.build_client')
+    @patch("scaleout.cli.client_cmd.requests.post")
+    @patch("scaleout.cli.client_cmd.build_client")
     def test_success_prints_token_to_stdout(self, mock_build_client, mock_post):
         mock_client = MagicMock()
         mock_client._get_headers.return_value = {"Authorization": "Bearer abc"}
@@ -36,8 +36,8 @@ class TestCreateEnrollmentToken(unittest.TestCase):
         self.assertTrue(called_url.endswith("/api/v1/auth/enrollment-tokens"))
         self.assertEqual(mock_post.call_args.kwargs["headers"], {"Authorization": "Bearer abc"})
 
-    @patch('scaleout.cli.client_cmd.requests.post')
-    @patch('scaleout.cli.client_cmd.build_client')
+    @patch("scaleout.cli.client_cmd.requests.post")
+    @patch("scaleout.cli.client_cmd.build_client")
     def test_no_authorization_header_fails_without_network_call(self, mock_build_client, mock_post):
         mock_client = MagicMock()
         mock_client._get_headers.return_value = {}
@@ -49,7 +49,7 @@ class TestCreateEnrollmentToken(unittest.TestCase):
         self.assertIn("No token found", result.output)
         mock_post.assert_not_called()
 
-    @patch('scaleout.cli.client_cmd.build_client')
+    @patch("scaleout.cli.client_cmd.build_client")
     def test_build_client_failure_reports_error_and_exits_nonzero(self, mock_build_client):
         mock_build_client.side_effect = RuntimeError("no active context")
 
@@ -58,8 +58,8 @@ class TestCreateEnrollmentToken(unittest.TestCase):
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn("Failed to resolve host/credentials", result.output)
 
-    @patch('scaleout.cli.client_cmd.requests.post')
-    @patch('scaleout.cli.client_cmd.build_client')
+    @patch("scaleout.cli.client_cmd.requests.post")
+    @patch("scaleout.cli.client_cmd.build_client")
     def test_unauthorized_response_exits_nonzero(self, mock_build_client, mock_post):
         mock_client = MagicMock()
         mock_client._get_headers.return_value = {"Authorization": "Bearer expired"}
@@ -73,5 +73,5 @@ class TestCreateEnrollmentToken(unittest.TestCase):
         self.assertIn("Unauthorized", result.output)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

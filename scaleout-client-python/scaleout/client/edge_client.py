@@ -71,43 +71,77 @@ class EdgeClientRuntime(Protocol):
     """
 
     @property
-    def link_quality(self) -> LinkQuality: ...
+    def link_quality(self) -> LinkQuality:
+        """The client's current link quality."""
 
-    def send_metric(self, metrics: dict, model_id: str, step: int, round_id: str, session_id: str) -> bool: ...
-    def send_attributes(self, attributes: dict, priority: Optional[str] = None) -> bool: ...
+    def send_metric(self, metrics: dict, model_id: str, step: int, round_id: str, session_id: str) -> bool:
+        """Queue a model metric. True means queued, not delivered."""
+
+    def send_attributes(self, attributes: dict, priority: Optional[str] = None) -> bool:
+        """Queue attributes. True means queued, not delivered."""
+
     def send_telemetry(
         self,
         key: Optional[str] = None,
         payload: Optional[dict] = None,
         telemetry: Optional[dict] = None,
         priority: Optional[str] = None,
-    ) -> bool: ...
-    def send_inference_result(self, key: str, payload: dict, inference_id: str, model_id: str, priority: Optional[str] = None) -> bool: ...
-    def check_task_abort(self) -> None: ...
-    def get_current_task_id(self) -> Optional[str]: ...
-    def start_autonomous_task(self, callback: Callable[[], Any], command_type: str, parameters: Optional[dict]) -> Task: ...
-    def get_model_from_combiner(self, model_id: str) -> ScaleoutModel: ...
+    ) -> bool:
+        """Queue a telemetry observation. True means queued, not delivered."""
+
+    def send_inference_result(self, key: str, payload: dict, inference_id: str, model_id: str, priority: Optional[str] = None) -> bool:
+        """Queue an inference result. True means queued, not delivered."""
+
+    def check_task_abort(self) -> None:
+        """Raise StoppedException if the current task has been aborted."""
+
+    def get_current_task_id(self) -> Optional[str]:
+        """Return the id of the task running on the calling thread, if any."""
+
+    def start_autonomous_task(self, callback: Callable[[], Any], command_type: str, parameters: Optional[dict]) -> Task:
+        """Start a task that the client starts on its own."""
+
+    def get_model_from_combiner(self, model_id: str) -> ScaleoutModel:
+        """Download a model from the combiner."""
+
     def connect_to_api(
         self,
         url: str,
         json: Optional[dict] = None,
         token: Optional[str] = None,
         token_refresh_callback: Optional[Callable[..., None]] = None,
-    ) -> Tuple["ConnectToApiResult", Any]: ...
+    ) -> Tuple["ConnectToApiResult", Any]:
+        """Connect to the Scaleout API."""
+
     def init_grpchandler(
         self,
         config: GrpcConnectionOptions,
         token: Optional[str] = None,
         url: Optional[str] = None,
         token_refresh_callback: Optional[Callable[..., None]] = None,
-    ) -> bool: ...
-    def run(self, with_heartbeat: bool = True, with_polling: bool = True) -> None: ...
-    def get_access_token(self) -> Optional[str]: ...
-    def set_client(self, client: "EdgeClient") -> None: ...
-    def list_priority_classes(self) -> list[PriorityClass]: ...
-    def add_priority_class(self, cls: PriorityClass) -> None: ...
-    def remove_priority_class(self, name: str, force: bool = False) -> int: ...
-    def replace_priority_class(self, cls: PriorityClass) -> None: ...
+    ) -> bool:
+        """Set up the gRPC connection to the combiner."""
+
+    def run(self, with_heartbeat: bool = True, with_polling: bool = True) -> None:
+        """Run the client."""
+
+    def get_access_token(self) -> Optional[str]:
+        """Return the current access token, refreshed if needed."""
+
+    def set_client(self, client: "EdgeClient") -> None:
+        """Set the edge client this runtime serves."""
+
+    def list_priority_classes(self) -> list[PriorityClass]:
+        """Return the registered priority classes, without the default class."""
+
+    def add_priority_class(self, cls: PriorityClass) -> None:
+        """Register a new priority class."""
+
+    def remove_priority_class(self, name: str, force: bool = False) -> int:
+        """Remove a priority class. Return the number of records moved to the default class."""
+
+    def replace_priority_class(self, cls: PriorityClass) -> None:
+        """Replace the definition of an existing priority class."""
 
 
 class EdgeClient:
@@ -283,9 +317,7 @@ class EdgeClient:
             except Exception as e:
                 ScaleoutLogger().warning(f"Enqueueing telemetry failed: {e}")
             interval = (
-                self._TELEMETRY_DEGRADED_INTERVAL
-                if self.link_quality == LinkQuality.DEGRADED or self.link_quality == LinkQuality.OFFLINE
-                else self._TELEMETRY_HEALTHY_INTERVAL
+                self._TELEMETRY_DEGRADED_INTERVAL if self.link_quality in (LinkQuality.DEGRADED, LinkQuality.OFFLINE) else self._TELEMETRY_HEALTHY_INTERVAL
             )
             if self._telemetry_stop.wait(interval):
                 break
@@ -296,7 +328,7 @@ class EdgeClient:
 
     # -- callback registration -------------------------------------------------
 
-    def set_train_callback(self, callback: callable) -> None:
+    def set_train_callback(self, callback: Callable) -> None:
         """Register the callback invoked when a training task request arrives.
 
         Called by the client with the current global model each time the
@@ -322,7 +354,7 @@ class EdgeClient:
         """
         self.train_callback = self._maybe_wrap_with_lock(callback)
 
-    def set_validate_callback(self, callback: callable) -> None:
+    def set_validate_callback(self, callback: Callable) -> None:
         """Register the callback invoked when a validation task request arrives.
 
         Called by the client after a new global model has been produced, so

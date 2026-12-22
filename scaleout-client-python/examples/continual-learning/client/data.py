@@ -18,6 +18,7 @@ from math import floor
 
 import numpy as np
 import torch
+from torch.utils.data import DataLoader
 
 dir_path = os.path.dirname(os.path.realpath(__file__))
 abs_path = os.path.abspath(dir_path)
@@ -27,8 +28,8 @@ AVALANCHE_DIR = os.path.join(DATA_DIR, "core50")
 PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 PREPARE_LOCK = os.path.join(DATA_DIR, ".prepare.lock")
 
-NUM_DOMAINS = 8           # CORe50 NI has 8 training batches
-TRAIN_FRACTION = 0.8      # within each domain, fraction reserved for training
+NUM_DOMAINS = 8  # CORe50 NI has 8 training batches
+TRAIN_FRACTION = 0.8  # within each domain, fraction reserved for training
 SHUFFLE_SEED_PREFIX = "core50-ni-mini"
 
 # ImageNet normalization for the pretrained ResNet-18 backbone.
@@ -48,8 +49,6 @@ def _processed_path(domain_index: int) -> str:
 
 def _materialize_domain(domain_index: int, avalanche_dataset) -> None:
     """Convert one Avalanche experience to a single (X, y) tensor pickle."""
-    from torch.utils.data import DataLoader
-
     loader = DataLoader(avalanche_dataset, batch_size=512, num_workers=0)
     xs, ys = [], []
     for batch in loader:

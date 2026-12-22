@@ -119,7 +119,7 @@ class ScaleoutModel:
 
     On-disk format
     --------------
-    Files are ZIP archives (stdlib zipfile, DEFLATED) containing:
+    Files are ZIP archives (stdlib zipfile, STORED) containing:
         metadata.json        – eagerly loaded on open
         training_model.bin   – serialized weights
         inference_model.bin  – optional full model representation
@@ -863,7 +863,8 @@ class ScaleoutModelBuilder:
     ) -> str:
         """Build a new owned temp ZIP from components. Returns the temp file path."""
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
-        with zipfile.ZipFile(tmp, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        # Stored, not deflated: the weights are already compressed (savez_compressed), so deflating again only costs CPU.
+        with zipfile.ZipFile(tmp, mode="w", compression=zipfile.ZIP_STORED) as zf:
             meta = dict(metadata)
             meta[_VERSION_KEY] = _FORMAT_VERSION
             zf.writestr(_METADATA_ENTRY, json.dumps(meta))

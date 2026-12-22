@@ -27,6 +27,7 @@ class TestTokenCache(unittest.TestCase):
         """Clean up test fixtures."""
         # Clean up temporary directory
         import shutil
+
         if os.path.exists(self.temp_dir):
             shutil.rmtree(self.temp_dir)
 
@@ -41,21 +42,48 @@ class TestTokenCache(unittest.TestCase):
 
     def test_init_with_default_cache_dir(self):
         """Test TokenCache initialization with default cache directory."""
-        cache = TokenCache(cache_id=self.cache_id)
+        env = {k: v for k, v in os.environ.items() if k not in ("SCALEOUT_TOKEN_CACHE_DIR", "SCALEOUT_HOME_DIR")}
+        with patch.dict(os.environ, env, clear=True):
+            cache = TokenCache(cache_id=self.cache_id)
 
         expected_dir = Path.home() / ".scaleout" / "tokens"
         self.assertEqual(cache.cache_dir, expected_dir)
+
+    def test_init_uses_token_cache_dir_env(self):
+        """SCALEOUT_TOKEN_CACHE_DIR sets the directory when no cache_dir is passed, also over SCALEOUT_HOME_DIR."""
+        env_dir = os.path.join(self.temp_dir, "from-env")
+        with patch.dict(os.environ, {"SCALEOUT_TOKEN_CACHE_DIR": env_dir, "SCALEOUT_HOME_DIR": os.path.join(self.temp_dir, "home")}):
+            cache = TokenCache(cache_id=self.cache_id)
+
+        self.assertEqual(cache.cache_dir, Path(env_dir))
+        self.assertEqual(cache.cache_file, Path(env_dir) / f"{self.cache_id}.json")
+
+    def test_init_explicit_cache_dir_overrides_env(self):
+        """An explicit cache_dir wins over SCALEOUT_TOKEN_CACHE_DIR."""
+        with patch.dict(os.environ, {"SCALEOUT_TOKEN_CACHE_DIR": os.path.join(self.temp_dir, "from-env")}):
+            cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
+
+        self.assertEqual(cache.cache_dir, Path(self.temp_dir))
+
+    def test_save_returns_whether_tokens_were_written(self):
+        """save() returns True when it writes the file and False when persistence is disabled."""
+        cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
+
+        with patch("scaleoututil.auth.token_cache.SCALEOUT_PERSIST_TOKENS", True):
+            self.assertTrue(cache.save(self.access_token, self.refresh_token, self.expires_at))
+        with patch("scaleoututil.auth.token_cache.SCALEOUT_PERSIST_TOKENS", False):
+            self.assertFalse(cache.save(self.access_token, self.refresh_token, self.expires_at))
 
     def test_init_sets_directory_permissions(self):
         """Test TokenCache sets restrictive permissions on cache directory."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
         # Check directory permissions (should be 0700 on Unix-like systems)
-        if os.name != 'nt':  # Skip on Windows
+        if os.name != "nt":  # Skip on Windows
             dir_stat = os.stat(cache.cache_dir)
             # Get the last 3 octal digits (permissions)
             permissions = oct(dir_stat.st_mode)[-3:]
-            self.assertEqual(permissions, '700')
+            self.assertEqual(permissions, "700")
 
     def test_save_creates_cache_file(self):
         """Test save() creates cache file with correct content."""
@@ -66,7 +94,8 @@ class TestTokenCache(unittest.TestCase):
         self.assertTrue(cache.cache_file.exists())
 
         # Verify file content
-        with open(cache.cache_file, 'r') as f:
+        assert cache.cache_file is not None
+        with open(cache.cache_file, "r") as f:
             data = json.load(f)
 
         self.assertEqual(data["access_token"], self.access_token)
@@ -81,10 +110,10 @@ class TestTokenCache(unittest.TestCase):
         cache.save(self.access_token, self.refresh_token, self.expires_at)
 
         # Check file permissions (should be 0600 on Unix-like systems)
-        if os.name != 'nt':  # Skip on Windows
+        if os.name != "nt":  # Skip on Windows
             file_stat = os.stat(cache.cache_file)
             permissions = oct(file_stat.st_mode)[-3:]
-            self.assertEqual(permissions, '600')
+            self.assertEqual(permissions, "600")
 
     def test_save_without_expires_at(self):
         """Test save() works without expires_at parameter."""
@@ -92,7 +121,8 @@ class TestTokenCache(unittest.TestCase):
 
         cache.save(self.access_token, self.refresh_token)
 
-        with open(cache.cache_file, 'r') as f:
+        assert cache.cache_file is not None
+        with open(cache.cache_file, "r") as f:
             data = json.load(f)
 
         self.assertEqual(data["access_token"], self.access_token)
@@ -110,7 +140,8 @@ class TestTokenCache(unittest.TestCase):
         cache.save(self.access_token, self.refresh_token)
 
         # Verify new tokens are saved
-        with open(cache.cache_file, 'r') as f:
+        assert cache.cache_file is not None
+        with open(cache.cache_file, "r") as f:
             data = json.load(f)
 
         self.assertEqual(data["access_token"], self.access_token)
@@ -145,7 +176,8 @@ class TestTokenCache(unittest.TestCase):
 
         # Write corrupted JSON to cache file
         cache.cache_dir.mkdir(parents=True, exist_ok=True)
-        with open(cache.cache_file, 'w') as f:
+        assert cache.cache_file is not None
+        with open(cache.cache_file, "w") as f:
             f.write("{ invalid json")
 
         result = cache.load()
@@ -249,7 +281,7 @@ class TestTokenCache(unittest.TestCase):
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
         # Make directory read-only to cause write error
-        if os.name != 'nt':  # Skip on Windows
+        if os.name != "nt":  # Skip on Windows
             os.chmod(cache.cache_dir, 0o500)
 
             with self.assertRaises(PermissionError):
@@ -285,13 +317,13 @@ class TestTokenCache(unittest.TestCase):
         self.assertEqual(result1, "token-1")
         self.assertEqual(result2, "token-2")
 
-    @patch('scaleoututil.auth.token_cache.ScaleoutLogger')
+    @patch("scaleoututil.auth.token_cache.ScaleoutLogger")
     def test_logging_on_permission_error(self, mock_logger):
         """Test TokenCache logs warning when permission setting fails."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
 
-        with patch('os.chmod', side_effect=PermissionError("Permission denied")):
+        with patch("os.chmod", side_effect=PermissionError("Permission denied")):
             TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
 
         # Verify warning was logged
@@ -357,14 +389,12 @@ class TestTokenCache(unittest.TestCase):
 
             # First save should show warning
             cache.save(self.access_token, self.refresh_token, self.expires_at)
-            warning_calls_1 = [call for call in mock_logger.warning.call_args_list
-                              if "unencrypted" in str(call)]
+            warning_calls_1 = [call for call in mock_logger.warning.call_args_list if "unencrypted" in str(call)]
             self.assertEqual(len(warning_calls_1), 1)
 
             # Second save should NOT show warning (already shown)
             cache.save(self.access_token + "2", self.refresh_token + "2", self.expires_at)
-            warning_calls_2 = [call for call in mock_logger.warning.call_args_list
-                              if "unencrypted" in str(call)]
+            warning_calls_2 = [call for call in mock_logger.warning.call_args_list if "unencrypted" in str(call)]
             self.assertEqual(len(warning_calls_2), 1)  # Still only 1 total
 
     def test_security_warning_mentions_env_var(self):
@@ -391,71 +421,74 @@ class TestTokenCache(unittest.TestCase):
     def test_is_access_token_valid_with_valid_token(self):
         """Test is_access_token_valid returns True for valid token."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         # Save token that expires in the future
         future_expiry = datetime.now(timezone.utc) + timedelta(minutes=5)
         cache.save(self.access_token, self.refresh_token, future_expiry)
-        
+
         self.assertTrue(cache.is_access_token_valid())
 
     def test_is_access_token_valid_with_expired_token(self):
         """Test is_access_token_valid returns False for expired token."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         # Save token that expired in the past
         past_expiry = datetime.now(timezone.utc) - timedelta(minutes=5)
         cache.save(self.access_token, self.refresh_token, past_expiry)
-        
+
         self.assertFalse(cache.is_access_token_valid())
 
     def test_is_access_token_valid_with_expiring_soon_token(self):
         """Test is_access_token_valid returns False for token expiring within buffer."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         # Save token that expires in 5 seconds (within 10 second buffer)
         soon_expiry = datetime.now(timezone.utc) + timedelta(seconds=5)
         cache.save(self.access_token, self.refresh_token, soon_expiry)
-        
+
         self.assertFalse(cache.is_access_token_valid())
 
     def test_is_access_token_valid_with_no_cache(self):
         """Test is_access_token_valid returns False when no cache exists."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         self.assertFalse(cache.is_access_token_valid())
 
     def test_is_access_token_valid_with_no_expiry(self):
         """Test is_access_token_valid returns False when no expiry in cache."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
         cache.save(self.access_token, self.refresh_token, None)
-        
+
         self.assertFalse(cache.is_access_token_valid())
 
     def test_is_access_token_valid_with_invalid_expiry_format(self):
         """Test is_access_token_valid returns False with invalid expiry format."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         # Manually write invalid expiry format
         cache_file = cache.cache_dir / f"{self.cache_id}.json"
-        with open(cache_file, 'w') as f:
-            json.dump({
-                "access_token": self.access_token,
-                "refresh_token": self.refresh_token,
-                "expires_at": "invalid-date-format",
-                "updated_at": datetime.now(timezone.utc).isoformat()
-            }, f)
-        
+        with open(cache_file, "w") as f:
+            json.dump(
+                {
+                    "access_token": self.access_token,
+                    "refresh_token": self.refresh_token,
+                    "expires_at": "invalid-date-format",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                f,
+            )
+
         self.assertFalse(cache.is_access_token_valid())
 
     def test_get_token_data_returns_full_data(self):
         """Test get_token_data returns complete token data."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         future_expiry = datetime.now(timezone.utc) + timedelta(minutes=5)
         cache.save(self.access_token, self.refresh_token, future_expiry)
-        
+
         data = cache.get_token_data()
-        
+
         self.assertIsNotNone(data)
         self.assertEqual(data["access_token"], self.access_token)
         self.assertEqual(data["refresh_token"], self.refresh_token)
@@ -465,11 +498,11 @@ class TestTokenCache(unittest.TestCase):
     def test_get_token_data_with_no_cache(self):
         """Test get_token_data returns None when no cache exists."""
         cache = TokenCache(cache_id=self.cache_id, cache_dir=self.temp_dir)
-        
+
         data = cache.get_token_data()
-        
+
         self.assertIsNone(data)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

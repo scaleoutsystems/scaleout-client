@@ -11,17 +11,17 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # Now run the tests
-if __name__ == '__main__':
+if __name__ == "__main__":
     import unittest
     from scaleoututil.auth.tests.test_token_cache import TestTokenCache
-    
+
     # Create test suite
     loader = unittest.TestLoader()
     suite = loader.loadTestsFromTestCase(TestTokenCache)
-    
+
     # Run tests
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     # Exit with appropriate code
     sys.exit(0 if result.wasSuccessful() else 1)

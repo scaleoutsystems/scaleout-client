@@ -18,7 +18,7 @@ class Helper(HelperBase):
 
     # function to calculate an incremental weighted average of the weights
 
-    def increment_average(self, model, model_next, num_examples, total_examples):
+    def increment_average(self, model, model_next, num_examples, total_examples):  # ty: ignore[lost-keyword-for-regular-parameter] renaming the parameters would break keyword callers of this public helper
         """Incremental weighted average of model weights.
 
         :param model: Current model weights.
@@ -75,7 +75,7 @@ class Helper(HelperBase):
 
         return path
 
-    def load(self, fh):
+    def load(self, fh):  # ty: ignore[lost-keyword-for-regular-parameter] renaming the parameters would break keyword callers of this public helper
         """Load weights from file or filelike.
 
         :param fh: file path, filehandle, filelike.

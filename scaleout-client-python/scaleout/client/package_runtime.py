@@ -169,6 +169,9 @@ class PackageRuntime:
         :return: True if checksums match, False otherwise.
         :rtype: bool
         """
+        if not self.pkg_name:
+            ScaleoutLogger().error("Cannot validate compute package, no pkg_name set.")
+            return False
         try:
             file_checksum = str(sha(os.path.join(self.tar_path, self.pkg_name)))
         except FileNotFoundError:
@@ -320,6 +323,9 @@ class PackageRuntime:
     def _load_scaleoutyaml(self):
         """Load the target configuration file."""
         ScaleoutLogger().info(f"Reading {self._target_name} configuration file.")
+        if not self._target_path:
+            ScaleoutLogger().error("Cannot read configuration file, no package path set.")
+            return False
         self.config = read_yaml_file(os.path.join(self._target_path, self._target_name))
         if not self.config:
             ScaleoutLogger().error(f"Configuration file {os.path.join(self._target_path, self._target_name)} not found or is empty.")

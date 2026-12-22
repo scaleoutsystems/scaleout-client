@@ -86,21 +86,29 @@ def _validate_client_params(config: dict):
     return True
 
 
-def _complement_client_params(config: dict) -> None:
-    """Ensures that the 'api_url' in the provided configuration dictionary has a protocol (http or https).
+def _complement_client_params(config: dict, cli_api_port: int | None = None) -> None:
+    """Completes 'api_url' in the configuration with a scheme and the API port.
 
     If the 'api_url' does not start with 'http://' or 'https://', the scheme is chosen by
     :func:`scaleoututil.utils.url.default_scheme`.
+
+    The port comes from the first of these that is set:
+    - The port in 'api_url'. A different --api-port is an error.
+    - --api-port.
+    - 'api_port' from the config file.
     """
     api_url = config["api_url"]
-    scheme, host, port, path = parse_url(api_url)
-    port = config.get("api_port") or port
+    scheme, host, url_port, path = parse_url(api_url)
+    if url_port and cli_api_port and url_port != int(cli_api_port):
+        raise click.ClickException(f"--api-url has port {url_port} but --api-port is {cli_api_port}. Give the port in one place only.")
+    port = url_port or cli_api_port or config.get("api_port")
+    if port:
+        port = int(port)
 
     if scheme is None:
         scheme = default_scheme(host, port)
-        result = build_url(scheme, host, port, path)
-        config["api_url"] = result
-        click.echo(f"Protocol missing, complementing api_url with protocol: {result}")
+        click.echo(f"Protocol missing, complementing api_url with protocol: {build_url(scheme, host, port, path)}")
+    config["api_url"] = build_url(scheme, host, port, path)
 
 
 def _get_refresh_token_from_enrollment(
@@ -196,7 +204,7 @@ def create_client(ctx, *, path: str, protocol: str, host: str, port: int, token:
             click.echo(f"Creating path: {abs_path}")
             os.makedirs(abs_path)
     except PermissionError as e:
-        click.echo(f"Error: Permission denied. Details: {e}", fg="red")
+        click.secho(f"Error: Permission denied. Details: {e}", fg="red")
 
     for i in range(group):
         client_id = str(uuid.uuid4())
@@ -218,9 +226,9 @@ def create_client(ctx, *, path: str, protocol: str, host: str, port: int, token:
                 yaml.dump(client_data, yaml_file, default_flow_style=False)
                 click.echo(f"{i}: Client config file saved to: {client_yaml_path}")
         except PermissionError as e:
-            click.echo(f"Error: Permission denied. Details: {e}", fg="red")
+            click.secho(f"Error: Permission denied. Details: {e}", fg="red")
         except Exception as e:
-            print(f"Error: Failed to write to YAML file. Details: {e}", fg="red")
+            click.secho(f"Error: Failed to write to YAML file. Details: {e}", fg="red")
 
 
 @click.option("-p", "--protocol", required=False, default=None, help="Communication protocol of controller (api)")
@@ -283,13 +291,34 @@ def get_client(ctx, *, protocol: str, host: str, port: str, token: str = None, i
 def enroll_client(ctx, *, enrollment_token: str, api_url: str, name: str, config_dir: str, client_id: str, no_config: bool):
     """Enroll a new edge client using an enrollment token.
 
+    You only handle an enrollment token. This command uses it to register the
+    client and stores the client's own credentials in ~/.scaleout/tokens/.
+    'scaleout client start --init' then connects with those credentials, so
+    the enrollment token is no longer needed.
+
     Calls the server to register the client, stores the resulting credentials
     in the local token cache, and optionally writes a YAML config file that
-    can be passed to ``client start --init``.
+    can be passed to ``client start --init``. Refuses to enroll when the token
+    cache cannot store the credential, since the cache is its only copy.
     """
     # This command's contract is a single clean client_id on stdout (safe for `$(...)`)
     # — see create_enrollment_token above for why logging is redirected rather than left
     # to print to stdout by default when a caller has opted into SCALEOUT_LOG_LEVEL/CONSOLE.
+
+    # Check the token cache before the server registers the client, so a client is never
+    # registered without a stored credential. The server assigns the client_id unless one is
+    # given, so this check only looks at the cache directory, not at a cache file.
+    with ScaleoutLogger().redirect_to_stderr():
+        problem = TokenCache(cache_id=client_id or "enroll").save_problem()
+    if problem:
+        click.echo(
+            f"Cannot enroll: {problem}, so the client credential would not be stored anywhere.\n"
+            "To run a client without a stored credential, start it with an enrollment token each time:\n"
+            "  scaleout client start --token <enrollment-token> --client-id <client-id> -u <api-url>",
+            err=True,
+        )
+        sys.exit(1)
+
     tls_settings = cli_tls_settings()
     try:
         with ScaleoutLogger().redirect_to_stderr():
@@ -301,13 +330,29 @@ def enroll_client(ctx, *, enrollment_token: str, api_url: str, name: str, config
             click.echo(f"Enrollment failed: {e}", err=True)
         sys.exit(1)
 
-    # Persist tokens in the local cache keyed by the server-assigned client_id
-    cache_dir = os.environ.get("SCALEOUT_TOKEN_CACHE_DIR", None)
-    token_cache = TokenCache(cache_id=client_id, cache_dir=cache_dir)
-    with ScaleoutLogger().redirect_to_stderr():
-        token_cache.save(access_token, refresh_token, _expiry_from_jwt(access_token))
+    # Persist tokens in the local cache keyed by the server-assigned client_id.
+    # The cache is the client's only stored credential: the config file holds no token.
+    token_cache = TokenCache(cache_id=client_id)
+    error = None
+    try:
+        with ScaleoutLogger().redirect_to_stderr():
+            saved = token_cache.save(access_token, refresh_token, _expiry_from_jwt(access_token))
+    except Exception as e:
+        saved = False
+        error = e
+    if not saved:
+        # Nothing goes to stdout, so `$(...)` does not capture a client_id that has no credential.
+        # Enrolling again with the same client_id re-issues the credential for the same client.
+        reason = error or token_cache.save_problem() or "unknown error"
+        click.echo(
+            f"Enrolled as {client_id}, but the client credential could not be stored in {token_cache.cache_file or token_cache.cache_dir}: {reason}\n"
+            f"Fix the token cache and run the same enroll command again with --client-id {client_id}.",
+            err=True,
+        )
+        sys.exit(1)
 
     click.echo(f"Enrolled successfully. client_id: {client_id}", err=True)
+    click.echo(f"Client credential stored in: {token_cache.cache_file}", err=True)
 
     if config_dir and not no_config:
         try:
@@ -318,7 +363,6 @@ def enroll_client(ctx, *, enrollment_token: str, api_url: str, name: str, config
                 "client_id": client_id,
                 "discover_host": api_url,
                 "name": client_name,
-                "refresh_token": refresh_token,
             }
             # Name the config after the stable client_id, not the mutable label.
             yaml_path = os.path.join(abs_path, f"{client_id}.yaml")
@@ -405,8 +449,8 @@ def create_enrollment_token(*, protocol: str, host: str, port: int, token: str, 
 
 
 @client_cmd.command("start")
-@click.option("-u", "--api-url", required=False, help="Hostname for scaleout api.")
-@click.option("-p", "--api-port", required=False, help="Port for discovery services (reducer).")
+@click.option("-u", "--api-url", required=False, help="URL for scaleout api.")
+@click.option("-p", "--api-port", required=False, type=int, help="Port for scaleout api, used together with --api-url.")
 @click.option(
     "--token",
     required=False,
@@ -531,7 +575,11 @@ def client_start_cmd(
     if api_url and api_url.strip():
         config["api_url"] = api_url
 
-    _complement_client_params(config)
+    if api_port:
+        config["api_port"] = api_port
+        click.echo(f"Input param api_port: {api_port} overrides value from file")
+
+    _complement_client_params(config, api_port)
 
     # Fail early and clearly if the API URL still has no scheme. Without this,
     # a scheme-less URL only surfaces much later as an opaque requests error
@@ -553,7 +601,16 @@ def client_start_cmd(
     token_cache: TokenCache | None = None
 
     if SCALEOUT_PERSIST_TOKENS:
-        token_cache = TokenCache(cache_id=config["client_id"], cache_dir=os.environ.get("SCALEOUT_TOKEN_CACHE_DIR", None))
+        token_cache = TokenCache(cache_id=config["client_id"])
+        if not token_cache.cache_file:
+            click.echo(f"Token cache unavailable ({token_cache.save_problem()}): tokens are kept in memory only.")
+        elif token and token.strip():
+            click.echo(f"Token cache: {token_cache.cache_file} (not read: a token was passed with --token)")
+        else:
+            found = "token found" if token_cache.exists() else "no token found"
+            click.echo(f"Token cache: {token_cache.cache_file} ({found})")
+    else:
+        click.echo("Token persistence disabled (SCALEOUT_PERSIST_TOKENS=false): tokens are kept in memory only.")
 
     # Getting the refresh token.
     # If an enrollment token is provided via CLI, it takes precedence and will be exchanged for client credentials before starting the client.
@@ -565,8 +622,8 @@ def client_start_cmd(
     if _is_api_key(token):
         # API keys are user-scoped credentials meant for the SDK / CI use (Scaleout(token=...)).
         # They are a poor fit for edge clients: they have no enrolled-client record, so they
-        # cannot be revoked per-client (revoking the key kills every client sharing it), and
-        # each REST call incurs a database lookup. Edge clients should enroll instead.
+        # cannot be revoked per-client (revoking the key kills every client sharing it).
+        # Edge clients should enroll instead.
         raise click.ClickException(
             "An API key cannot be used to start an edge client. API keys are for SDK/CI use and "
             "cannot be revoked per-client.\nEnroll the client instead:\n"
@@ -616,11 +673,6 @@ def client_start_cmd(
     # protocol-complemented value (e.g. "http://localhost") is authoritative.
     # Re-assigning the raw CLI value here would clobber that scheme and make
     # the client connect to a scheme-less URL, failing token refresh.
-
-    if api_port:
-        config["api_port"] = api_port
-        if config["api_port"]:
-            click.echo(f"Input param api_port: {api_port} overrides value from file")
 
     if preferred_combiner and preferred_combiner != "":
         config["preferred_combiner"] = preferred_combiner
@@ -673,7 +725,6 @@ def client_start_cmd(
             try:
                 token_cache.save(access_token, refresh_token, expires_at)
                 ScaleoutLogger().debug(f"Tokens updated in cache: {token_cache.cache_file}")
-                click.echo(f"Tokens updated in cache: {token_cache.cache_file}")
             except Exception as e:
                 click.echo(f"Warning: Failed to save tokens to cache: {e}")
 

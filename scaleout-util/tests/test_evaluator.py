@@ -120,7 +120,7 @@ def test_non_finite_primary_metric_raises():
 
     ev = ContinualLearningEvaluator(eval_fn=nan_fn, primary="accuracy")
     ev.add_domain("d0", label="d0")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-finite primary metric"):
         ev.evaluate(model=0)
 
 
@@ -186,5 +186,5 @@ def test_load_state_rejects_mismatched_primary(tmp_path):
     ev.save_state(path)
 
     other = ContinualLearningEvaluator(eval_fn=make_eval_fn(matrix), primary="f1")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Refusing to load"):
         other.load_state(path)

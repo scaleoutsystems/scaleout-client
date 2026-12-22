@@ -47,9 +47,11 @@ Metadata = list[tuple[str, str]]
 
 
 class _StreamCall(Protocol):
-    def cancel(self) -> bool: ...
+    def cancel(self) -> bool:
+        """Cancel the stream."""
 
-    def __iter__(self) -> Iterator[scaleout_msg.RecordAck]: ...
+    def __iter__(self) -> Iterator[scaleout_msg.RecordAck]:
+        """Iterate over the acks the server sends back."""
 
 
 # ---------------------------------------------------------------------------
@@ -109,10 +111,12 @@ class BaseRoutingTransportAdapter(ABC, TransportAdapter):
             self._outstanding = max(0, self._outstanding - len(record_ids))
 
     @abstractmethod
-    def _do_send(self, record: QueueRecord) -> SendResult: ...
+    def _do_send(self, record: QueueRecord) -> SendResult:
+        """Route the record to an adapter and send it."""
 
     @abstractmethod
-    def close(self) -> None: ...
+    def close(self) -> None:
+        """Close the adapter."""
 
 
 # ---------------------------------------------------------------------------
@@ -157,16 +161,20 @@ class BaseStreamingRecordAdapter(ABC):
 
     @property
     @abstractmethod
-    def message_type(self) -> str: ...
+    def message_type(self) -> str:
+        """The message type this adapter sends."""
 
     @abstractmethod
-    def _open_stream(self, request_iterator: Iterator) -> _StreamCall: ...
+    def _open_stream(self, request_iterator: Iterator) -> _StreamCall:
+        """Open the stream RPC for this message type."""
 
     @abstractmethod
-    def _parse_proto(self, payload: bytes): ...
+    def _parse_proto(self, payload: bytes):
+        """Decode the queued payload bytes into a message."""
 
     @abstractmethod
-    def _set_record_id(self, proto, record_id: str) -> None: ...
+    def _set_record_id(self, proto, record_id: str) -> None:
+        """Set the record id that the server's ack refers back to."""
 
     # ---- TransportAdapter interface ------------------------------------------
 
