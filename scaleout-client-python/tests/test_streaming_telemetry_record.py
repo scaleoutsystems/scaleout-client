@@ -104,6 +104,7 @@ def _record(rid: str = None) -> QueueRecord:
     )
     if rid is not None:
         from dataclasses import replace
+
         record = replace(record, record_id=rid)
     return record
 
@@ -151,10 +152,12 @@ class TestStreamingTelemetryRecordAdapter(unittest.TestCase):
             self.assertTrue(_wait_for(lambda: adapter._broken, timeout=3.0))
             first_call = handler.combinerStub.last_call
             # Retry sends until backoff expires and the adapter reopens the stream
-            self.assertTrue(_wait_for(
-                lambda: (adapter.send(_record()), handler.combinerStub.last_call is not first_call)[1],
-                timeout=3.0,
-            ))
+            self.assertTrue(
+                _wait_for(
+                    lambda: (adapter.send(_record()), handler.combinerStub.last_call is not first_call)[1],
+                    timeout=3.0,
+                )
+            )
             self.assertFalse(adapter._broken)
         finally:
             adapter.close()

@@ -59,7 +59,7 @@ def split(out_dir="data", n_splits=2):
 
     # Make splits
     for i in range(n_splits):
-        subdir = f"{out_dir}/clients/{str(i+1)}"
+        subdir = f"{out_dir}/clients/{str(i + 1)}"
         if not os.path.exists(subdir):
             os.mkdir(subdir)
         torch.save(

@@ -86,9 +86,7 @@ class TestForceRestartAckIsFlushed(unittest.TestCase):
         with grpc_handler.lock:
             all_reports = grpc_handler.reports
 
-        ever_reported_done = any(
-            r.correlation_id == "restart-corr-1" and r.done for reports in all_reports for r in reports
-        )
+        ever_reported_done = any(r.correlation_id == "restart-corr-1" and r.done for reports in all_reports for r in reports)
         self.assertTrue(ever_reported_done, "restart task's done=True was never reported to the combiner")
 
 
@@ -240,9 +238,7 @@ class TestDuplicateRestartIsReportedNotDropped(unittest.TestCase):
     actually reported back to the combiner, not silently dropped."""
 
     def test_second_restart_task_is_reported_as_failed(self):
-        grpc_handler = _FakeGrpcHandler(
-            [_restart_request("restart-1", force=True), _restart_request("restart-2", force=True)]
-        )
+        grpc_handler = _FakeGrpcHandler([_restart_request("restart-1", force=True), _restart_request("restart-2", force=True)])
 
         runtime = GrpcEdgeClientRuntime()
         runtime._client = type("FakeClient", (), {"client_id": "client-1", "name": "client-1"})()

@@ -131,7 +131,7 @@ class TestStartAutonomousTask(unittest.TestCase):
         self.assertTrue(task.interrupted)
 
         proceed.set()
-        self.assertTrue(_wait_until(lambda: aborted.is_set()))
+        self.assertTrue(_wait_until(aborted.is_set))
         self.assertTrue(_wait_until(lambda: task.done))
         self.assertEqual(task.status, StatusType.INTERRUPTED)
 
@@ -148,8 +148,8 @@ class TestRunTaskTimestamps(unittest.TestCase):
         after = datetime.now(timezone.utc)
 
         self.assertEqual(task.status, StatusType.COMPLETED)
-        self.assertIsNotNone(task.started_at)
-        self.assertIsNotNone(task.completed_at)
+        assert task.started_at is not None
+        assert task.completed_at is not None
         self.assertTrue(before <= task.started_at <= after)
         self.assertTrue(task.started_at <= task.completed_at <= after)
 

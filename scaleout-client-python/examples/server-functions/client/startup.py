@@ -6,7 +6,6 @@ import threading
 import time
 
 import torch
-import numpy as np
 
 from data import load_data, prepare_data
 from model import load_parameters, save_parameters
@@ -77,7 +76,6 @@ class MyClient:
         :param epochs: The number of epochs to train.
         :type epochs: int
         """
-
         # Load data
         x_train, y_train = load_data(data_path)
         x_train = x_train.to(self.device)
@@ -94,7 +92,6 @@ class MyClient:
 
         n_samples = x_train.shape[0]
         n_batches = int(math.ceil(n_samples / batch_size))
-
 
         for epoch in range(epochs):
             running_loss = 0.0
@@ -121,11 +118,7 @@ class MyClient:
                 total += batch_x.size(0)
 
                 if b % 100 == 0:
-                    print(
-                        f"Epoch {epoch}/{epochs - 1} | "
-                        f"Batch {b}/{n_batches - 1} | "
-                        f"Loss: {loss.item():.4f}"
-                    )
+                    print(f"Epoch {epoch}/{epochs - 1} | Batch {b}/{n_batches - 1} | Loss: {loss.item():.4f}")
 
             epoch_loss = running_loss / total
             epoch_acc = correct / total if total > 0 else 0.0
@@ -137,10 +130,7 @@ class MyClient:
                     "training_accuracy": float(epoch_acc),
                 }
             )
-            print(
-                f"Epoch {epoch} finished | "
-                f"Loss: {epoch_loss:.4f} | Acc: {epoch_acc:.4f}"
-            )
+            print(f"Epoch {epoch} finished | Loss: {epoch_loss:.4f} | Acc: {epoch_acc:.4f}")
 
         # Metadata needed for aggregation server side
         metadata = {
@@ -199,4 +189,3 @@ class MyClient:
         }
 
         return report
-

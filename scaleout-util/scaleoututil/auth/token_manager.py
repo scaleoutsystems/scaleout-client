@@ -264,7 +264,7 @@ class TokenManager:
             # Extract expiration from JWT (with fallback to expires_in from response)
             self._token_expires_at = self._extract_expiration(new_access_token, expires_in)
 
-            ScaleoutLogger().info(f"Access token refreshed successfully. New expiration: {self._token_expires_at}")
+            ScaleoutLogger().debug(f"Access token refreshed successfully. New expiration: {self._token_expires_at}")
 
             # Call the callback if provided (after setting expiration)
             if self._on_token_refresh:

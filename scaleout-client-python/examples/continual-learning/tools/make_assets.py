@@ -250,6 +250,7 @@ def asset_02_same_object(theme: Theme) -> str:
 
 # ------------------------------------------------------- the evaluator's inputs
 
+
 def _mono(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(fm.findfont(fm.FontProperties(family="DejaVu Sans Mono")), size)
 
@@ -275,7 +276,7 @@ def asset_03_domain_pipeline(theme: Theme) -> str:
     for the rest of the run. Both are deterministic functions of the domain
     index and the client number, so no client has to coordinate with any other.
     """
-    f_title, f_sub, f_box, f_small, f_num = _font(15, True), _font(12), _font(11, True), _font(9), _font(13, True)
+    f_title, f_sub, f_box, f_small = _font(15, True), _font(12), _font(11, True), _font(9)
     f_code = _mono(9)
 
     W, H = 800, 262
@@ -283,12 +284,10 @@ def asset_03_domain_pipeline(theme: Theme) -> str:
     im = Image.new("RGB", (W, H), theme.surface)
     dr = ImageDraw.Draw(im)
     dr.text((margin, 14), "How one domain becomes an evaluator input", font=f_title, fill=theme.ink)
-    dr.text((margin, 36), "deterministic from (domain index, client number) alone \u2014 clients never coordinate",
-            font=f_sub, fill=theme.secondary)
+    dr.text((margin, 36), "deterministic from (domain index, client number) alone \u2014 clients never coordinate", font=f_sub, fill=theme.secondary)
 
     def stage(x, y, w, h, title, lines, accent=None, fill=None):
-        dr.rectangle([x, y, x + w, y + h], fill=fill or theme.surface,
-                     outline=accent or theme.baseline, width=2 if accent else 1)
+        dr.rectangle([x, y, x + w, y + h], fill=fill or theme.surface, outline=accent or theme.baseline, width=2 if accent else 1)
         dr.text((x + 10, y + 8), title, font=f_box, fill=theme.ink)
         yy = y + 26
         for ln, col in lines:
@@ -303,9 +302,14 @@ def asset_03_domain_pipeline(theme: Theme) -> str:
 
     # stage 1 - the raw domain
     y0 = 74
-    stage(margin, y0, 176, 82, f"session {PIPE['session']}",
-          [(f"domain {PIPE['domain']} of the stream", theme.muted),
-           (f"{PIPE['total']:,} images, 10 classes", theme.secondary)])
+    stage(
+        margin,
+        y0,
+        176,
+        82,
+        f"session {PIPE['session']}",
+        [(f"domain {PIPE['domain']} of the stream", theme.muted), (f"{PIPE['total']:,} images, 10 classes", theme.secondary)],
+    )
     arrow(margin + 176 + 6, y0 + 41, margin + 176 + 46, y0 + 41, "80/20")
 
     # stage 2 - the split
@@ -319,10 +323,12 @@ def asset_03_domain_pipeline(theme: Theme) -> str:
     # stage 3 - this client's two slices, each labelled with where it goes
     x3 = x2 + 202
     sw = W - margin - x3
-    for i, (name, count, col, dest) in enumerate([
-        ("client 1 train slice", PIPE["train_slice"], theme.accent, "trained on this round, then gone"),
-        ("client 1 test slice", PIPE["test_slice"], theme.orange, "handed to the evaluator, kept for good"),
-    ]):
+    for i, (name, count, col, dest) in enumerate(
+        [
+            ("client 1 train slice", PIPE["train_slice"], theme.accent, "trained on this round, then gone"),
+            ("client 1 test slice", PIPE["test_slice"], theme.orange, "handed to the evaluator, kept for good"),
+        ]
+    ):
         y = y0 + i * 44
         dr.rectangle([x3, y, x3 + sw, y + 38], outline=col, width=2)
         dr.text((x3 + 10, y + 6), name, font=f_box, fill=theme.ink)
@@ -334,10 +340,10 @@ def asset_03_domain_pipeline(theme: Theme) -> str:
     yc = H - 76
     dr.rectangle([margin, yc, W - margin, H - 16], outline=theme.gridline)
     dr.text((margin + 10, yc + 9), "client/data.py", font=f_small, fill=theme.muted)
-    dr.text((margin + 10, yc + 26), 'x_train, y_train = load_domain(2, 1, 4, is_train=True)    \u2192 train on it',
-            font=f_code, fill=theme.accent)
-    dr.text((margin + 10, yc + 42), 'test_slice       = load_domain(2, 1, 4, is_train=False)   \u2192 ev.add_domain(test_slice)',
-            font=f_code, fill=theme.orange)
+    dr.text((margin + 10, yc + 26), "x_train, y_train = load_domain(2, 1, 4, is_train=True)    \u2192 train on it", font=f_code, fill=theme.accent)
+    dr.text(
+        (margin + 10, yc + 42), "test_slice       = load_domain(2, 1, 4, is_train=False)   \u2192 ev.add_domain(test_slice)", font=f_code, fill=theme.orange
+    )
 
     out = _out("03-domain-pipeline", theme, "png")
     im.save(out, optimize=True)
@@ -365,7 +371,7 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
     code_y, state_y, emit_y = 62, 168, 352
 
     def render(k: int, step: int) -> Image.Image:
-        """k = round index 0..2, step = 1 register / 2 train / 3 evaluate."""
+        """Round index k is 0..2, and step is 1 register / 2 train / 3 evaluate."""
         im = Image.new("RGB", (W, H), theme.surface)
         dr = ImageDraw.Draw(im)
         label = f"domain{doms[k]}"
@@ -375,8 +381,7 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
             2: f"\u2461  train() fits the model on {label}'s train slice only \u2014 no replay of earlier domains",
             3: "\u2462  validate() scores that model on every domain registered so far",
         }
-        dr.text((margin, 36), caps[step], font=f_sub,
-                fill=theme.accent if step != 2 else theme.secondary)
+        dr.text((margin, 36), caps[step], font=f_sub, fill=theme.accent if step != 2 else theme.secondary)
         rl = f"round {k + 1}"
         dr.text((W - margin - dr.textlength(rl, font=f_box), 36), rl, font=f_box, fill=theme.muted)
 
@@ -392,11 +397,9 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
             active = st == step
             if active:
                 dr.rectangle([margin + 6, y - 5, W - margin - 6, y + 17], fill=theme.gridline)
-            dr.text((margin + 14, y), code, font=f_code,
-                    fill=theme.ink if active else theme.muted)
+            dr.text((margin + 14, y), code, font=f_code, fill=theme.ink if active else theme.muted)
             if st == 1:
-                dr.text((margin + 14 + dr.textlength(code, font=f_code) + 10, y + 1),
-                        "first time this domain appears, only", font=f_small, fill=theme.muted)
+                dr.text((margin + 14 + dr.textlength(code, font=f_code) + 10, y + 1), "first time this domain appears, only", font=f_small, fill=theme.muted)
 
         # ---- evaluator state: three panels
         pw, gap = (W - 2 * margin - 2 * 14) // 3, 14
@@ -417,10 +420,9 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
         for j in range(registered):
             yy = state_y + 46 + j * 26
             fresh = j == k and step == 1
-            dr.rounded_rectangle([x + 10, yy, x + pw - 10, yy + 20], radius=5,
-                                 fill=theme.ordinal[j],
-                                 outline=theme.accent if fresh else None,
-                                 width=2 if fresh else 0)
+            dr.rounded_rectangle(
+                [x + 10, yy, x + pw - 10, yy + 20], radius=5, fill=theme.ordinal[j], outline=theme.accent if fresh else None, width=2 if fresh else 0
+            )
             txt = f"domain{doms[j]}"
             dr.text((x + 18, yy + 4), txt, font=f_small, fill="#ffffff")
 
@@ -429,10 +431,8 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
         for j in range(registered):
             yy = state_y + 46 + j * 26
             fresh = j == k and step == 1
-            dr.text((x + 10, yy + 4), f"domain{doms[j]}", font=f_small,
-                    fill=theme.ink if fresh else theme.secondary)
-            dr.text((x + 84, yy + 4), "probed", font=f_small,
-                    fill=theme.accent if fresh else theme.muted)
+            dr.text((x + 10, yy + 4), f"domain{doms[j]}", font=f_small, fill=theme.ink if fresh else theme.secondary)
+            dr.text((x + 84, yy + 4), "probed", font=f_small, fill=theme.accent if fresh else theme.muted)
         fwt = run.agg(rounds[k], "fwt_accuracy")
         if step == 3 and fwt is not None:
             dr.text((x + 10, state_y + 140), f"fwt_accuracy  {fwt:.3f}", font=f_small, fill=theme.orange)
@@ -454,15 +454,13 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
                         continue
                     dr.rectangle([cx, yy, cx + cw, yy + ch], fill=theme.seq_color(v))
                     t = f"{v:.2f}".lstrip("0")
-                    dr.text((cx + (cw - dr.textlength(t, font=f_small)) / 2, yy + 5), t,
-                            font=f_small, fill=theme.cell_ink(v))
+                    dr.text((cx + (cw - dr.textlength(t, font=f_small)) / 2, yy + 5), t, font=f_small, fill=theme.cell_ink(v))
                 else:
                     dr.rectangle([cx, yy, cx + cw, yy + ch], outline=theme.gridline)
 
         # ---- what the round emits
         dr.rectangle([margin, emit_y, W - margin, H - 18], outline=theme.gridline)
-        dr.text((margin + 10, emit_y + 8), "emitted to client.log_metric / the dashboard",
-                font=f_box, fill=theme.ink)
+        dr.text((margin + 10, emit_y + 8), "emitted to client.log_metric / the dashboard", font=f_box, fill=theme.ink)
         if step == 3:
             keys = [f"domain{doms[j]}_accuracy" for j in range(registered)]
             keys += ["avg_accuracy", "plasticity_accuracy"]
@@ -472,8 +470,7 @@ def asset_04_evaluator_lifecycle(theme: Theme) -> str:
                 keys += ["forgetting_accuracy", "bwt_accuracy"]
             dr.text((margin + 10, emit_y + 28), "  ".join(keys), font=f_code_s, fill=theme.orange)
         else:
-            dr.text((margin + 10, emit_y + 28), "\u2014 nothing yet; emission happens on evaluate()",
-                    font=f_code_s, fill=theme.muted)
+            dr.text((margin + 10, emit_y + 28), "\u2014 nothing yet; emission happens on evaluate()", font=f_code_s, fill=theme.muted)
         return im
 
     frames, durations = [], []
@@ -602,13 +599,12 @@ def asset_06_drift_curves(theme: Theme) -> str:
     xs = list(range(1, len(rounds) + 1))
     n_dom = len(cols)
     # Where the stream wraps back to its first domain, i.e. the second pass.
-    pass2 = next((i + 1 for i, r in enumerate(rounds)
-                  if i > 0 and run.trained.get(r) == cols[0]), None)
+    pass2 = next((i + 1 for i, r in enumerate(rounds) if i > 0 and run.trained.get(r) == cols[0]), None)
 
     def series(upto: int):
         xx, lo, hi, avg = [], [], [], []
         for i, rnd in enumerate(rounds[:upto]):
-            vals = [run.acc(rnd, d) for d in cols if run.acc(rnd, d) is not None]
+            vals = [a for d in cols if (a := run.acc(rnd, d)) is not None]
             if not vals:
                 continue
             xx.append(xs[i])
@@ -620,7 +616,11 @@ def asset_06_drift_curves(theme: Theme) -> str:
 
     def render(upto: int) -> Image.Image:
         fig, (ax1, ax2) = plt.subplots(
-            2, 1, figsize=(7.2, 5.2), dpi=100, sharex=True,
+            2,
+            1,
+            figsize=(7.2, 5.2),
+            dpi=100,
+            sharex=True,
             gridspec_kw={"height_ratios": [2.1, 1.0], "hspace": 0.18},
         )
         fig.subplots_adjust(left=0.095, right=0.955, top=0.90, bottom=0.115)
@@ -644,36 +644,44 @@ def asset_06_drift_curves(theme: Theme) -> str:
             ax1.plot(xx, hi, color=band, linewidth=1.5, zorder=3)
             ax1.plot(xx, lo, color=band, linewidth=1.5, zorder=3)
             ax1.plot(xx, avg, color=theme.orange, linewidth=3, zorder=5, solid_capstyle="round")
-            ax1.plot(xx[-1:], avg[-1:], "o", color=theme.orange, markersize=6,
-                     markeredgecolor=theme.surface, markeredgewidth=2, zorder=6)
-            ax1.annotate(f"{avg[-1]:.2f}", (xx[-1], avg[-1]), textcoords="offset points",
-                         xytext=(9, -3), color=theme.orange, fontsize=9, fontweight="bold",
-                         zorder=7, annotation_clip=False)
+            ax1.plot(xx[-1:], avg[-1:], "o", color=theme.orange, markersize=6, markeredgecolor=theme.surface, markeredgewidth=2, zorder=6)
+            ax1.annotate(
+                f"{avg[-1]:.2f}",
+                (xx[-1], avg[-1]),
+                textcoords="offset points",
+                xytext=(9, -3),
+                color=theme.orange,
+                fontsize=9,
+                fontweight="bold",
+                zorder=7,
+                annotation_clip=False,
+            )
 
         if pass2 is not None and upto >= pass2:
-            ax1.annotate("second pass begins", (pass2, 0.30), textcoords="offset points",
-                         xytext=(6, 0), color=theme.secondary, fontsize=8, zorder=7)
+            ax1.annotate("second pass begins", (pass2, 0.30), textcoords="offset points", xytext=(6, 0), color=theme.secondary, fontsize=8, zorder=7)
 
         ax1.set_ylim(0, 1.0)
         ax1.set_ylabel("accuracy", color=theme.secondary, fontsize=9)
-        ax1.set_title("One average hides a 0.5-wide spread across domains",
-                      color=theme.ink, fontsize=13, fontweight="bold", loc="left", pad=10)
+        ax1.set_title("One average hides a 0.5-wide spread across domains", color=theme.ink, fontsize=13, fontweight="bold", loc="left", pad=10)
         ax1.legend(
-            handles=[Line2D([], [], color=theme.orange, lw=3, label="average over domains seen"),
-                     Patch(facecolor=band, alpha=0.32, edgecolor=band,
-                           label=f"best-to-worst range across the {n_dom} domains")],
-            loc="lower left", fontsize=8, frameon=False, labelcolor=theme.secondary,
-            handlelength=1.6, borderpad=0,
+            handles=[
+                Line2D([], [], color=theme.orange, lw=3, label="average over domains seen"),
+                Patch(facecolor=band, alpha=0.32, edgecolor=band, label=f"best-to-worst range across the {n_dom} domains"),
+            ],
+            loc="lower left",
+            fontsize=8,
+            frameon=False,
+            labelcolor=theme.secondary,
+            handlelength=1.6,
+            borderpad=0,
         )
 
-        for key, color, label in (("forgetting_accuracy", theme.orange, "forgetting"),
-                                  ("bwt_accuracy", theme.accent, "backward transfer")):
+        for key, color, label in (("forgetting_accuracy", theme.orange, "forgetting"), ("bwt_accuracy", theme.accent, "backward transfer")):
             bx = [xs[i] for i, r in enumerate(rounds[:upto]) if run.agg(r, key) is not None]
             by = [run.agg(r, key) for r in rounds[:upto] if run.agg(r, key) is not None]
             if bx:
                 ax2.plot(bx, by, color=color, linewidth=2, zorder=3, label=label, solid_capstyle="round")
-                ax2.plot(bx[-1:], by[-1:], "o", color=color, markersize=5,
-                         markeredgecolor=theme.surface, markeredgewidth=2, zorder=4)
+                ax2.plot(bx[-1:], by[-1:], "o", color=color, markersize=5, markeredgecolor=theme.surface, markeredgewidth=2, zorder=4)
         ax2.axhline(0, color=theme.baseline, linewidth=1, zorder=2)
         ax2.set_ylim(-0.6, 0.6)
         ax2.set_ylabel("accuracy delta", color=theme.secondary, fontsize=9)
@@ -681,14 +689,11 @@ def asset_06_drift_curves(theme: Theme) -> str:
         ax2.set_xticks(xs)
         ax2.set_xlim(0.6, len(rounds) + 0.4)
         if ax2.get_legend_handles_labels()[0]:
-            ax2.legend(loc="lower left", fontsize=8, frameon=False, labelcolor=theme.secondary,
-                       ncol=2, handlelength=1.6, borderpad=0)
+            ax2.legend(loc="lower left", fontsize=8, frameon=False, labelcolor=theme.secondary, ncol=2, handlelength=1.6, borderpad=0)
 
-        fig.text(0.975, 0.018, f"mean over {run.n_clients} clients", ha="right",
-                 color=theme.muted, fontsize=8)
+        fig.text(0.975, 0.018, f"mean over {run.n_clients} clients", ha="right", color=theme.muted, fontsize=8)
         fig.canvas.draw()
-        im = Image.frombytes("RGBA", fig.canvas.get_width_height(),
-                             bytes(fig.canvas.buffer_rgba())).convert("RGB")
+        im = Image.frombytes("RGBA", fig.canvas.get_width_height(), bytes(fig.canvas.buffer_rgba())).convert("RGB")
         plt.close(fig)
         return im
 
@@ -764,7 +769,7 @@ def main() -> int:
     for key, fn in todo.items():
         for theme in themes:
             result = fn(theme)
-            for path in (result if isinstance(result, list) else [result]):
+            for path in result if isinstance(result, list) else [result]:
                 size = os.path.getsize(path)
                 total += size
                 print(f"[{key}] {os.path.relpath(path, PROJECT):44s} {size // 1024:5d} KB")

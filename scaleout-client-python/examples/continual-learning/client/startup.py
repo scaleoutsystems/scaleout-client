@@ -22,10 +22,7 @@ sys.path.append(os.path.abspath(dir_path))
 def _required_int_env(name: str) -> int:
     value = os.environ.get(name)
     if value is None:
-        raise RuntimeError(
-            f"Required environment variable {name} is not set. "
-            f"Launch this client via run.py at the project root."
-        )
+        raise RuntimeError(f"Required environment variable {name} is not set. Launch this client via run.py at the project root.")
     return int(value)
 
 
@@ -171,11 +168,7 @@ class MyClient:
                 total += batch_x.size(0)
 
                 if b % 50 == 0:
-                    print(
-                        f"[client {self.client_number}] domain {domain_index} "
-                        f"epoch {epoch}/{epochs - 1} batch {b}/{n_batches - 1} "
-                        f"loss={loss.item():.4f}"
-                    )
+                    print(f"[client {self.client_number}] domain {domain_index} epoch {epoch}/{epochs - 1} batch {b}/{n_batches - 1} loss={loss.item():.4f}")
 
             epoch_loss = running_loss / max(total, 1)
             epoch_acc = correct / total if total > 0 else 0.0
@@ -187,10 +180,7 @@ class MyClient:
                     "domain_index": float(domain_index),
                 }
             )
-            print(
-                f"[client {self.client_number}] domain {domain_index} "
-                f"epoch {epoch} done loss={epoch_loss:.4f} acc={epoch_acc:.4f}"
-            )
+            print(f"[client {self.client_number}] domain {domain_index} epoch {epoch} done loss={epoch_loss:.4f} acc={epoch_acc:.4f}")
 
         metadata = {
             "num_examples": int(n_samples),

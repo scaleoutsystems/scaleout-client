@@ -46,7 +46,7 @@ class Task:
 
 
 class TaskReceiver:
-    def __init__(self, client: "GrpcEdgeClientRuntime", task_callback: callable, polling_interval: int = 5):
+    def __init__(self, client: "GrpcEdgeClientRuntime", task_callback: Callable, polling_interval: int = 5):
         self.client = client
         self.task_callback = task_callback
 

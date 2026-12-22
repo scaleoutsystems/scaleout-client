@@ -104,7 +104,7 @@ from scaleoututil.evaluation import ContinualLearningEvaluator
 ev = ContinualLearningEvaluator(eval_fn=score, primary="accuracy")
 
 ev.add_domain(test_slice, label="domain2", pre_evaluate_with=model)  # once per domain
-metrics = ev.evaluate(model)                                         # once per round
+metrics = ev.evaluate(model)  # once per round
 ```
 
 `eval_fn(model, dataset)` returns a dict such as
@@ -284,7 +284,7 @@ with ImageNet weights and a new 10-class head.
 ### Which domain trains in which round
 
 ```python
-domain_index = (round_number - 1) % NUM_DOMAINS   # NUM_DOMAINS = 8
+domain_index = (round_number - 1) % NUM_DOMAINS  # NUM_DOMAINS = 8
 ```
 
 `round_number` is the round's position within its own session, counting from 1,

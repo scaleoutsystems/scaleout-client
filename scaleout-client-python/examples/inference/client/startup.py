@@ -7,8 +7,10 @@ import numpy as np
 HELPER_MODULE = "numpyhelper"
 helper = get_helper(HELPER_MODULE)
 
+
 def startup(client: EdgeClient):
     MyClient(client)
+
 
 class MyClient:
     def __init__(self, client: EdgeClient):
@@ -34,15 +36,14 @@ class MyClient:
 
     def _set_current_model(self, model: ScaleoutModel):
         if model != self._model:
-             print("Active model:", model.model_id)
-             staged_models = self.client.local_repository.models
-             self._acc = staged_models.index(model)*10 + 50
-             self.client.log_attributes({"CurrentModel": model.model_id})
+            print("Active model:", model.model_id)
+            staged_models = self.client.local_repository.models
+            self._acc = staged_models.index(model) * 10 + 50
+            self.client.log_attributes({"CurrentModel": model.model_id})
         self._model = model
-        
 
     def inference(self, model: ScaleoutModel, input_data):
         print("Input data:", input_data)
         while True:
-            self.client.log_telemetry({"acc": self._acc + np.random.randn()*2})
+            self.client.log_telemetry({"acc": self._acc + np.random.randn() * 2})
             time.sleep(5)

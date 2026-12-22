@@ -46,8 +46,9 @@ def run_cmd(ctx):
 @click.option("-v", "--keep-venv", is_flag=True, required=False, help="Use flag to keep the python virtual environment (python_env in scaleout.yaml)")
 @click.option("-d", "--dispatch", is_flag=True, required=False, help="Use flag to indicate that the build should be run in an automatically created venv")
 @click.option("-o", "--output", required=False, default=None, help="Output directory for the generated tarball (default: current directory)")
+@click.option("--disable-managed-env", is_flag=True, help="Run the build in the active python environment, without checking or creating a managed venv")
 @click.pass_context
-def build_cmd(ctx, path, keep_venv, dispatch, output):
+def build_cmd(ctx, *, path, keep_venv, dispatch, output, disable_managed_env):
     """Execute 'build' entrypoint in scaleout.yaml.
 
     :param ctx:
@@ -55,8 +56,12 @@ def build_cmd(ctx, path, keep_venv, dispatch, output):
     :param keep_venv: Flag to keep the created virtual environment after build
     :param dispatch: Flag to indicate that the build should be run in an automatically created venv
     :param output: Output directory for the generated tarball
+    :param disable_managed_env: Flag to run the build in the active environment without a managed venv
     :type path: str
     """
+    if dispatch and disable_managed_env:
+        click.secho("--dispatch and --disable-managed-env cannot be used together", fg="red")
+        sys.exit(-1)
     path = os.path.abspath(path)
     yaml_file = check_yaml_exists(path)
 
@@ -78,13 +83,15 @@ def build_cmd(ctx, path, keep_venv, dispatch, output):
     else:
         runtime = ImporterPackageRuntime(None, None)
         runtime.load_local_compute_package(path)
-        if runtime.is_current_venv_valid():
-            # Current environment has correct venv installed so use that
+        if disable_managed_env or runtime.is_current_venv_valid():
+            # Run in the current environment: managed envs are disabled or it already matches python_env.
+            # The build runs in this process, so it reads the output directory from this process's environment.
+            os.environ.update(extra_env)
             runtime.run_entrypoint("build")
 
         else:
             runtime.create_runtime_env()
-            runtime.dispatch_entrypoint("build")
+            runtime.dispatch_entrypoint("build", extra_env=extra_env)
 
 
 @run_cmd.command("install")

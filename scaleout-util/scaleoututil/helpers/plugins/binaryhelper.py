@@ -12,5 +12,5 @@ class Helper(Helper):
     def load(self, path, file_type="raw_binary"):
         return super().load(path, file_type)
 
-    def save(self, model, path=None, file_type="raw_binary"):
+    def save(self, model, path=None, file_type="raw_binary"):  # ty: ignore[lost-keyword-for-regular-parameter] renaming model to weights would break keyword callers of this public helper
         return super().save(model, path, file_type)

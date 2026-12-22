@@ -1,7 +1,7 @@
 import collections
 
 import torch
-import torch.nn as nn
+from torch import nn
 import torch.nn.functional as F
 
 from scaleoututil.helpers.helpers import get_helper
@@ -68,7 +68,6 @@ def load_parameters_into(model: nn.Module, scaleout_model: ScaleoutModel) -> Non
     :param scaleout_model: The ScaleoutModel containing the model parameters.
     :type scaleout_model: ScaleoutModel
     """
-
     parameters_np = scaleout_model.get_training_model(helper)
 
     params_dict = zip(model.state_dict().keys(), parameters_np)

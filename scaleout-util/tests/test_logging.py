@@ -35,27 +35,27 @@ class TestScaleoutLogger(unittest.TestCase):
         logger = ScaleoutLogger()
         # Check that the logger level is WARNING
         self.assertEqual(logger.logger.level, logging.WARNING)
-        
+
         # Check that a NullHandler was added (library best practice)
         handler_types = [type(h).__name__ for h in logger.logger.handlers]
-        self.assertIn('NullHandler', handler_types)
+        self.assertIn("NullHandler", handler_types)
 
     def test_enable_console_logging(self):
         """Test that enable_console_logging adds StreamHandler and sets level."""
         logger = ScaleoutLogger()
-        
+
         # Initially should have NullHandler
         initial_handlers = [type(h).__name__ for h in logger.logger.handlers]
-        self.assertIn('NullHandler', initial_handlers)
-        
+        self.assertIn("NullHandler", initial_handlers)
+
         # Enable console logging
         logger.enable_console_logging(logging.DEBUG)
-        
+
         # Should now have StreamHandler and no NullHandler
         final_handlers = [type(h).__name__ for h in logger.logger.handlers]
-        self.assertIn('StreamHandler', final_handlers)
-        self.assertNotIn('NullHandler', final_handlers)
-        
+        self.assertIn("StreamHandler", final_handlers)
+        self.assertNotIn("NullHandler", final_handlers)
+
         # Level should be DEBUG
         self.assertEqual(logger.logger.level, logging.DEBUG)
 
@@ -63,31 +63,31 @@ class TestScaleoutLogger(unittest.TestCase):
         """Test that SCALEOUT_LOG_LEVEL environment variable sets log level."""
         os.environ["SCALEOUT_LOG_LEVEL"] = "DEBUG"
         patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
-        
+
         logger = ScaleoutLogger()
-        
+
         # Should be DEBUG level
         self.assertEqual(logger.logger.level, logging.DEBUG)
-        
+
         # Should have StreamHandler (console enabled)
         handler_types = [type(h).__name__ for h in logger.logger.handlers]
-        self.assertIn('StreamHandler', handler_types)
+        self.assertIn("StreamHandler", handler_types)
 
     def test_invalid_log_level_fallback(self):
         """Test that invalid log level falls back to WARNING with a warning message."""
         os.environ["SCALEOUT_LOG_LEVEL"] = "INVALID_LEVEL"
         patch("scaleoututil.logging.SCALEOUT_LOG_CONSOLE", True).start()
-        
+
         # Capture log output
-        with patch.object(logging.Logger, 'warning') as mock_warning:
+        with patch.object(logging.Logger, "warning") as mock_warning:
             logger = ScaleoutLogger()
-            
+
             # Should have logged a warning about invalid level
             mock_warning.assert_called()
             warning_msg = mock_warning.call_args[0][0]
             self.assertIn("Invalid log level", warning_msg)
             self.assertIn("INVALID_LEVEL", warning_msg)
-        
+
         # Should fall back to WARNING level
         self.assertEqual(logger.logger.level, logging.WARNING)
 
@@ -95,20 +95,20 @@ class TestScaleoutLogger(unittest.TestCase):
         """Test that ScaleoutLogger is a singleton."""
         logger1 = ScaleoutLogger()
         logger2 = ScaleoutLogger()
-        
+
         # Should be the same instance
         self.assertIs(logger1, logger2)
 
     def test_set_log_level_from_string(self):
         """Test setting log level from string."""
         logger = ScaleoutLogger()
-        
+
         logger.set_log_level_from_string("ERROR")
         self.assertEqual(logger.logger.level, logging.ERROR)
-        
+
         logger.set_log_level_from_string("info")
         self.assertEqual(logger.logger.level, logging.INFO)
-        
+
         # Invalid level should raise ValueError
         with self.assertRaises(ValueError):
             logger.set_log_level_from_string("INVALID")
@@ -155,28 +155,28 @@ class TestScaleoutLogger(unittest.TestCase):
     def test_set_log_stream_to_file(self):
         """Test redirecting logs to a file."""
         import tempfile
-        
+
         logger = ScaleoutLogger()
-        
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.log') as f:
+
+        with tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".log") as f:
             log_file = f.name
-        
+
         try:
             logger.set_log_stream(log_file)
-            
+
             # Should have FileHandler
             handler_types = [type(h).__name__ for h in logger.logger.handlers]
-            self.assertIn('FileHandler', handler_types)
-            
+            self.assertIn("FileHandler", handler_types)
+
             # Write a log message
             logger.warning("Test message")
-            
+
             # Flush handlers
             for handler in logger.logger.handlers:
                 handler.flush()
-            
+
             # Check file content
-            with open(log_file, 'r') as f:
+            with open(log_file, "r") as f:
                 content = f.read()
                 self.assertIn("Test message", content)
         finally:
@@ -185,5 +185,5 @@ class TestScaleoutLogger(unittest.TestCase):
                 os.remove(log_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

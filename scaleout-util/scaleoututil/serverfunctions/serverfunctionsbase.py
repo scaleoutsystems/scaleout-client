@@ -1,4 +1,3 @@
-from abc import ABC
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -11,7 +10,7 @@ class RoundType(Enum):
     VALIDATION = "validation"
 
 
-class ServerFunctionsBase(ABC):
+class ServerFunctionsBase:
     """Base class that defines the structure for the Server Functions. Override these functions
     to add to the server workflow.
     """
@@ -28,6 +27,7 @@ class ServerFunctionsBase(ABC):
 
         - **list[str]**: A list of client ids for which clients should be chosen for the next training round.
         """
+        raise NotImplementedError
 
     def client_settings(self, global_model: List[np.ndarray]) -> Dict:
         """Returns metadata related to the model, which gets distributed to the clients.
@@ -42,6 +42,7 @@ class ServerFunctionsBase(ABC):
 
         - **dict**: A dictionary containing metadata information, supporting only primitive python types.
         """
+        raise NotImplementedError
 
     def aggregate(self, previous_global: List[np.ndarray], client_updates: Dict[str, Tuple[List[np.ndarray], Dict]]) -> List[np.ndarray]:
         """Aggregates a list of parameters from clients.
@@ -59,6 +60,7 @@ class ServerFunctionsBase(ABC):
         - **list[np.ndarray]**: A list of numpy arrays representing the aggregated
           parameters across all clients.
         """
+        raise NotImplementedError
 
     def incremental_aggregate(self, client_id: str, model: List[np.ndarray], client_metadata: Dict, previous_global: List[np.ndarray]):
         """Aggregates a list of parameters from clients.
@@ -84,6 +86,7 @@ class ServerFunctionsBase(ABC):
         - **list[np.ndarray]**: A list of numpy arrays representing the aggregated
           parameters across all clients.
         """
+        raise NotImplementedError
 
 
 # base implementation

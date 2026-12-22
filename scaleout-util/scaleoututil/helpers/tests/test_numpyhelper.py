@@ -3,8 +3,7 @@ import unittest
 
 import numpy as np
 
-from scaleoututil.helpers.plugins.numpyhelper import \
-    Helper as NumpyHelper
+from scaleoututil.helpers.plugins.numpyhelper import Helper as NumpyHelper
 
 
 class TestNumpyHelper(unittest.TestCase):
@@ -36,7 +35,7 @@ class TestNumpyHelper(unittest.TestCase):
 
         # Catch TypeError: unsupported operand type(s) for -: 'list' and 'list'
         with self.assertRaises(TypeError):
-            result = self.helper.increment_average(model, model_next, a, W)
+            self.helper.increment_average(model, model_next, a, W)
 
     # Test save and load methods
     def test_save_load(self):
@@ -46,20 +45,20 @@ class TestNumpyHelper(unittest.TestCase):
         model = [np.array([1, 2, 3])]
 
         # Save the model
-        self.helper.save(model, 'test_model')
+        self.helper.save(model, "test_model")
 
         # Check if the model file exists
-        self.assertTrue(os.path.exists('test_model.npz'))
+        self.assertTrue(os.path.exists("test_model.npz"))
 
         # Load the model
-        result = self.helper.load('test_model.npz')
+        result = self.helper.load("test_model.npz")
 
         # Check OrderedDict values match
         np.testing.assert_array_equal(result, [np.array([1, 2, 3])])
 
         # Remove the model file
-        os.remove('test_model.npz')
+        os.remove("test_model.npz")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

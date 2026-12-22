@@ -124,7 +124,8 @@ def test_connect_api_secure_false_turns_rest_verification_off_with_help(monkeypa
     logger.warning.assert_called_once()
     message = logger.warning.call_args[0][0]
     assert "SCALEOUT_CONNECT_API_SECURE=false is deprecated" in message, message
-    assert "scaleout get-ca" in message and "SCALEOUT_TLS_CA_PATH" in message, message
+    assert "scaleout get-ca" in message, message
+    assert "SCALEOUT_TLS_CA_PATH" in message, message
 
 
 @pytest.mark.parametrize("value", ["true", "1", "Yes", " on "])
@@ -204,7 +205,8 @@ def test_grpc_unknown_certificate_explains_how_to_trust_it(certs, servers, logge
     port = servers.grpc(certs("combiner", ip=True))
     settings = TlsSettings()
     error = _grpc_error(settings, port)
-    assert error is not None and error.code() == grpc.StatusCode.UNAVAILABLE
+    assert error is not None
+    assert error.code() == grpc.StatusCode.UNAVAILABLE
     assert settings.report_certificate_error(error, f"https://127.0.0.1:{port}")
     message = logger.error.call_args[0][0]
     assert f"Could not verify the certificate of https://127.0.0.1:{port}: self signed certificate." in message, message

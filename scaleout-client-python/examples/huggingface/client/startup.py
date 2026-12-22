@@ -5,7 +5,7 @@ from transformers import AutoTokenizer
 from scaleout import EdgeClient, ScaleoutModel
 from scaleoututil.helpers.helpers import get_helper
 
-from model import load_parameters, save_parameters, compile_model
+from model import load_parameters, save_parameters
 from data import load_data, prepare_data
 
 
@@ -13,6 +13,7 @@ HELPER_MODULE = "numpyhelper"
 helper = get_helper(HELPER_MODULE)
 
 MODEL = "google/bert_uncased_L-2_H-128_A-2"
+
 
 def startup(client: EdgeClient):
     prepare_data()
@@ -33,12 +34,11 @@ class SpamDataset(torch.utils.data.Dataset):
         return len(self.labels)
 
 
-class MyClient():
+class MyClient:
     def __init__(self, client: EdgeClient):
         self.client = client
         client.set_train_callback(self.train)
         client.set_validate_callback(self.validate)
-    
 
     def preprocess(self, text):
         """Preprocesses text input.
@@ -49,7 +49,6 @@ class MyClient():
         text = text.lower()
         text = text.replace("\n", " ")
         return text
-
 
     def train(self, scaleout_model: ScaleoutModel, settings, data_path=None, batch_size=2, epochs=1, lr=1e-3):
         model = load_parameters(scaleout_model)
@@ -69,7 +68,7 @@ class MyClient():
         model = model.to(device)
 
         global_step = 0
-        for epoch in range(epochs):
+        for _epoch in range(epochs):
             for batch in train_loader:
                 optim.zero_grad()
                 input_ids = batch["input_ids"].to(device)
@@ -102,7 +101,6 @@ class MyClient():
 
         return result_model, {"training_metadata": metadata}
 
-
     def validate(self, scaleout_model: ScaleoutModel, data_path=None):
         """Validate model.
 
@@ -118,6 +116,7 @@ class MyClient():
         # preprocess
         X_test = [self.preprocess(text) for text in X_test]
         X_train = [self.preprocess(text) for text in X_train]
+        print("training samples: ", len(X_train))
 
         # test dataset
         tokenizer = AutoTokenizer.from_pretrained(MODEL)

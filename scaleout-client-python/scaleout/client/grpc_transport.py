@@ -110,8 +110,8 @@ class GrpcTransportAdapter(TransportAdapter):
             dispatch(self._handler, proto)
             return Acked()
         except grpc.RpcError as e:
-            code = e.code() if hasattr(e, "code") else None
-            details = e.details() if hasattr(e, "details") else ""
+            code = getattr(e, "code", lambda: None)()
+            details = getattr(e, "details", lambda: "")()
             if code in GRPC_PERMANENT_CODES:
                 return PermanentFailure(f"{code}: {details}")
             if grpc_needs_reconnect(e):

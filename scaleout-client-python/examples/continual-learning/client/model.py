@@ -1,7 +1,7 @@
 import collections
 
 import torch
-import torch.nn as nn
+from torch import nn
 from torchvision.models import resnet18, ResNet18_Weights
 
 from scaleoututil.helpers.helpers import get_helper
@@ -51,9 +51,7 @@ def load_parameters(scaleout_model: ScaleoutModel) -> nn.Module:
     parameters_np = scaleout_model.get_training_model(helper)
 
     params_dict = zip(model.state_dict().keys(), parameters_np)
-    state_dict = collections.OrderedDict(
-        {key: torch.tensor(x) for key, x in params_dict}
-    )
+    state_dict = collections.OrderedDict({key: torch.tensor(x) for key, x in params_dict})
     model.load_state_dict(state_dict, strict=True)
     return model
 

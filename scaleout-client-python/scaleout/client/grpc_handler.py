@@ -64,10 +64,10 @@ GRPC_PERMANENT_CODES: frozenset = frozenset(
 
 def grpc_needs_reconnect(e: grpc.RpcError) -> bool:
     """True when the error indicates the channel itself is broken and must be re-established."""
-    code = e.code() if hasattr(e, "code") else None
+    code = getattr(e, "code", lambda: None)()
     if code in GRPC_RECONNECT_CODES:
         return True
-    if code == grpc.StatusCode.UNKNOWN and (e.details() if hasattr(e, "details") else "") == "Stream removed":
+    if code == grpc.StatusCode.UNKNOWN and getattr(e, "details", lambda: "")() == "Stream removed":
         return True
     return False
 

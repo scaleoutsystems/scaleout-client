@@ -73,7 +73,7 @@ def split(dataset="data/mnist.npz", outdir="data", n_splits=2):
 
     # Make splits
     for i in range(n_splits):
-        subdir = f"{outdir}/clients/{str(i+1)}"
+        subdir = f"{outdir}/clients/{str(i + 1)}"
         if not os.path.exists(subdir):
             os.mkdir(subdir)
         np.savez(f"{subdir}/mnist.npz", x_train=data["x_train"][i], y_train=data["y_train"][i], x_test=data["x_test"][i], y_test=data["y_test"][i])

@@ -1,0 +1,15 @@
+# Differential Privacy settings
+epsilon: 1.
+delta: 1e-5
+accountant: "rdp" #   #"rdp", "prv" or "gdp"
+max_grad_norm: 0.3
+batch_size: 8
+optimizer:
+  name: "adam" # "sgd", "adam" or "adagrad"
+  kwargs:
+    lr: 0.001
+    weight_decay: 0.0
+max_physical_batch_size: 32
+epochs: 1
+global_rounds: 10
+hardlimit: true

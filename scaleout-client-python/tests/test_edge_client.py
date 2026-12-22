@@ -19,7 +19,6 @@ class _FakeRuntime:
 
     def start_autonomous_task(self, callback, command_type, parameters):
         self.calls.append((callback, command_type, parameters))
-        return None
 
 
 class TestStartAutonomousInference(unittest.TestCase):

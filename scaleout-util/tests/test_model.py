@@ -30,11 +30,7 @@ def params():
 @pytest.fixture
 def model(helper, params):
     """Model built from params."""
-    return (
-        ScaleoutModelBuilder.from_training_model(params, helper)
-        .set_metadata("session_id", "s1")
-        .build()
-    )
+    return ScaleoutModelBuilder.from_training_model(params, helper).set_metadata("session_id", "s1").build()
 
 
 @pytest.fixture
@@ -50,6 +46,7 @@ def file_model(helper, params):
 # ---------------------------------------------------------------------------
 # Metadata
 # ---------------------------------------------------------------------------
+
 
 def json_from_zip(zf):
     return json.loads(zf.read("metadata.json").decode())
@@ -69,6 +66,7 @@ class TestMetadata:
 # ---------------------------------------------------------------------------
 # Model parameters
 # ---------------------------------------------------------------------------
+
 
 class TestModelParams:
     def test_has_training_model_true_after_construction(self, model):
@@ -94,6 +92,7 @@ class TestModelParams:
 # ---------------------------------------------------------------------------
 # Alternative representation
 # ---------------------------------------------------------------------------
+
 
 class TestFullModelRepr:
     def test_has_inference_model_false_by_default(self, model):
@@ -163,14 +162,10 @@ class TestFullModelRepr:
 # Save / load round-trip (ZIP format)
 # ---------------------------------------------------------------------------
 
+
 class TestSaveLoadRoundtrip:
     def test_metadata_survives_roundtrip(self, helper, params):
-        m = (
-            ScaleoutModelBuilder.from_training_model(params, helper)
-            .set_metadata("session_id", "s1")
-            .set_metadata("num_examples", 200)
-            .build()
-        )
+        m = ScaleoutModelBuilder.from_training_model(params, helper).set_metadata("session_id", "s1").set_metadata("num_examples", 200).build()
         with tempfile.NamedTemporaryFile(suffix=".scm", delete=False) as f:
             path = f.name
         m.save_to_file(path)
@@ -192,6 +187,7 @@ class TestSaveLoadRoundtrip:
 # ---------------------------------------------------------------------------
 # Legacy backward compatibility
 # ---------------------------------------------------------------------------
+
 
 class TestLegacyBackwardCompat:
     def test_legacy_stream_loads_without_error(self, helper, params):
@@ -221,10 +217,12 @@ class TestLegacyBackwardCompat:
 # Existing API unchanged: checksum, get_file_stream, get_filechunk_stream
 # ---------------------------------------------------------------------------
 
+
 class TestExistingApiUnchanged:
     def test_checksum_is_string(self, model):
         cs = model.checksum
-        assert isinstance(cs, str) and len(cs) > 0
+        assert isinstance(cs, str)
+        assert len(cs) > 0
 
     def test_verify_checksum_passes(self, model):
         assert model.verify_checksum(model.checksum)
@@ -259,6 +257,7 @@ class TestExistingApiUnchanged:
 # ---------------------------------------------------------------------------
 # ZIP caching and ownership
 # ---------------------------------------------------------------------------
+
 
 class TestZipCaching:
     def test_from_file_does_not_own_zip(self, helper, params):
@@ -356,6 +355,7 @@ class TestZipCaching:
 # __repr__ and context manager
 # ---------------------------------------------------------------------------
 
+
 class TestReprAndContextManager:
     def test_repr_contains_model_id(self, model):
         r = repr(model)
@@ -395,6 +395,7 @@ class TestReprAndContextManager:
 # ScaleoutModelBuilder — builder pattern
 # ---------------------------------------------------------------------------
 
+
 class TestFactory:
     def test_from_training_model_build_returns_correct_params(self, helper, params):
         m = ScaleoutModelBuilder.from_training_model(params, helper).build()
@@ -407,11 +408,7 @@ class TestFactory:
         assert m.metadata["session_id"] == "s99"
 
     def test_set_metadata_dict_reflected_in_built_model(self, helper, params):
-        m = (
-            ScaleoutModelBuilder.from_training_model(params, helper)
-            .set_metadata_dict({"a": 1, "b": 2})
-            .build()
-        )
+        m = ScaleoutModelBuilder.from_training_model(params, helper).set_metadata_dict({"a": 1, "b": 2}).build()
         assert m.metadata["a"] == 1
         assert m.metadata["b"] == 2
 
@@ -424,11 +421,7 @@ class TestFactory:
         assert m.get_inference_model_format() == "onnx"
 
     def test_from_training_model_always_generates_new_model_id(self, helper, params):
-        m = (
-            ScaleoutModelBuilder.from_training_model(params, helper)
-            .set_metadata("model_id", "fixed-id")
-            .build()
-        )
+        m = ScaleoutModelBuilder.from_training_model(params, helper).set_metadata("model_id", "fixed-id").build()
         assert m.model_id != "fixed-id"
         assert m.model_id is not None
 
@@ -502,6 +495,7 @@ class TestFactory:
 # to_builder — copy with modifications
 # ---------------------------------------------------------------------------
 
+
 class TestToBuilder:
     def test_to_builder_returns_factory(self, model):
         assert isinstance(model.to_builder(), ScaleoutModelBuilder)
@@ -553,6 +547,7 @@ class TestToBuilder:
 # Helper type
 # ---------------------------------------------------------------------------
 
+
 class TestHelperType:
     def test_helper_stored_as_helper_type_in_metadata(self, model):
         assert "helper_type" in model.metadata
@@ -589,6 +584,7 @@ class TestSigning:
     @pytest.fixture
     def key_pair(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         private_key = Ed25519PrivateKey.generate()
         return private_key, private_key.public_key()
 
@@ -620,6 +616,7 @@ class TestSigning:
 
     def test_verify_signature_wrong_key(self, params, key_pair):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         private_key, _ = key_pair
         model = ScaleoutModelBuilder.from_training_model(params).build()
         sig = model.sign(private_key)
@@ -659,6 +656,7 @@ class TestSigning:
 
     def test_multiple_signatures_each_verify_independently(self, params):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         key_a = Ed25519PrivateKey.generate()
         key_b = Ed25519PrivateKey.generate()
         model = ScaleoutModelBuilder.from_training_model(params).build()
@@ -672,6 +670,7 @@ class TestSigning:
 # ---------------------------------------------------------------------------
 # User-attached files
 # ---------------------------------------------------------------------------
+
 
 class TestAttachedFiles:
     def test_list_files_empty_by_default(self, model):
@@ -687,21 +686,12 @@ class TestAttachedFiles:
 
     def test_set_file_stream_and_open_file_roundtrip(self, params, helper):
         payload = b"\x00\x01\x02binary\xff"
-        m = (
-            ScaleoutModelBuilder.from_training_model(params, helper)
-            .set_file_stream("data.bin", io.BytesIO(payload))
-            .build()
-        )
+        m = ScaleoutModelBuilder.from_training_model(params, helper).set_file_stream("data.bin", io.BytesIO(payload)).build()
         with m.open_file("data.bin") as f:
             assert f.read() == payload
 
     def test_list_files_returns_all_names(self, params, helper):
-        m = (
-            ScaleoutModelBuilder.from_training_model(params, helper)
-            .set_file("a.txt", b"aaa")
-            .set_file("b.txt", b"bbb")
-            .build()
-        )
+        m = ScaleoutModelBuilder.from_training_model(params, helper).set_file("a.txt", b"aaa").set_file("b.txt", b"bbb").build()
         assert sorted(m.list_files()) == ["a.txt", "b.txt"]
 
     def test_has_file_true_after_set(self, params, helper):
@@ -733,11 +723,11 @@ class TestAttachedFiles:
         assert m2.get_file("cfg.json") == b"new"
 
     def test_set_file_raises_on_invalid_name_with_slash(self, params, helper):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Invalid file name"):
             ScaleoutModelBuilder.from_training_model(params, helper).set_file("sub/file.txt", b"x")
 
     def test_set_file_raises_on_dotdot(self, params, helper):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Invalid file name"):
             ScaleoutModelBuilder.from_training_model(params, helper).set_file("../escape.txt", b"x")
 
     def test_set_file_raises_if_not_bytes(self, params, helper):
@@ -748,6 +738,7 @@ class TestAttachedFiles:
 # ---------------------------------------------------------------------------
 # Container format version guard
 # ---------------------------------------------------------------------------
+
 
 def _rewrite_metadata_version(zip_path, new_version):
     """Forge the stored format version in an existing model ZIP."""

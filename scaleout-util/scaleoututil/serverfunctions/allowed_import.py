@@ -1,15 +1,37 @@
 import os
-import random  # noqa: F401
-from typing import Any, Callable, Optional, Dict, List, Tuple  # noqa: F401
+import random
+from typing import Any, Callable, Optional, Dict, List, Tuple
 
-import numpy as np  # noqa: F401
+import numpy as np
 
 from scaleoututil.api.client import Scaleout
-from scaleoututil.logging import ScaleoutLogger  # noqa: F401
-from scaleoututil.serverfunctions.serverfunctionsbase import ServerFunctionsBase, RoundType  # noqa: F401
+from scaleoututil.logging import ScaleoutLogger
+from scaleoututil.serverfunctions.serverfunctionsbase import ServerFunctionsBase, RoundType
 
 
 import threading
+
+# The names server functions code can use.
+__all__ = [
+    "Any",
+    "Callable",
+    "Dict",
+    "List",
+    "Optional",
+    "RoundType",
+    "Scaleout",
+    "ScaleoutLogger",
+    "ServerFunctionsBase",
+    "Tuple",
+    "api_client",
+    "configure_api_client",
+    "get_combiner_name",
+    "np",
+    "os",
+    "print",
+    "random",
+    "threading",
+]
 
 _api_client_instance: Optional[Scaleout] = None
 _api_client_lock = threading.RLock()
@@ -47,7 +69,6 @@ def _get_api_client() -> Scaleout:
     with _api_client_lock:
         if _api_client_instance is None:
             host, port = _default_host_port()
-            # The API server serves plain HTTP inside the deployment; TLS is terminated in front of it.
             _api_client_instance = Scaleout(
                 host=f"http://{host}",
                 port=port,
@@ -61,9 +82,6 @@ class _ScaleoutProxy:
 
     def __getattr__(self, name: str):
         return getattr(_get_api_client(), name)
-
-    def __call__(self, *args, **kwargs):
-        return _get_api_client()(*args, **kwargs)
 
 
 api_client: Scaleout = _ScaleoutProxy()

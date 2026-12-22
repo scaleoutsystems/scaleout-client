@@ -1,4 +1,3 @@
-import io
 import os
 import sys
 from tensorflow.keras.callbacks import Callback
@@ -89,6 +88,7 @@ class MyClient:
         model_score_test = model.evaluate(x_test, y_test)
         y_pred = model.predict(x_test)
         y_pred = np.argmax(y_pred, axis=1)
+        print("predicted classes: ", np.bincount(y_pred))
 
         # JSON schema
         report = {
@@ -99,7 +99,6 @@ class MyClient:
         }
 
         return report
-
 
 
 class AbortTrainingCallback(Callback):

@@ -131,8 +131,8 @@ class PythonEnv:
 
     def remove_scaleoutdependency(self):
         """Remove 'fedn' and 'scaleout' from dependencies if it exists."""
-        self.dependencies = [dep for dep in self.dependencies if dep != "fedn" and dep != "scaleout" and dep != "scaleoututil"]
-        self.build_dependencies = [dep for dep in self.build_dependencies if dep != "fedn" and dep != "scaleout" and dep != "scaleoututil"]
+        self.dependencies = [dep for dep in self.dependencies if dep not in {"fedn", "scaleout", "scaleoututil"}]
+        self.build_dependencies = [dep for dep in self.build_dependencies if dep not in {"fedn", "scaleout", "scaleoututil"}]
 
     def to_dict(self):
         return self.__dict__.copy()

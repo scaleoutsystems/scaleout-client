@@ -19,6 +19,7 @@ class TestHomeDirValidation(unittest.TestCase):
     def tearDown(self):
         """Clean up test fixtures."""
         import shutil
+
         if os.path.exists(self.temp_dir):
             shutil.rmtree(self.temp_dir)
 
@@ -152,13 +153,12 @@ class TestHomeDirValidation(unittest.TestCase):
     def test_tilde_expansion(self):
         """Test that tilde (~) is properly expanded."""
         # Use a path with tilde that doesn't rely on actual home
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.path.expanduser") as mock_expand:
-                mock_expand.return_value = self.temp_dir
-                with patch.dict(os.environ, {"SCALEOUT_HOME_DIR": ""}):
-                    # This will use the default expanduser path
-                    pass
-        
+        with patch.dict(os.environ, {}, clear=True), patch("os.path.expanduser") as mock_expand:
+            mock_expand.return_value = self.temp_dir
+            with patch.dict(os.environ, {"SCALEOUT_HOME_DIR": ""}):
+                # This will use the default expanduser path
+                pass
+
         # Direct test with existing directory
         with patch.dict(os.environ, {"SCALEOUT_HOME_DIR": self.temp_dir}):
             home_dir = _get_validated_home_dir()

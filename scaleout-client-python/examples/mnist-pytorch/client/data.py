@@ -82,12 +82,8 @@ def split(out_dir=OUT_DIR):
     os.makedirs(os.path.join(out_dir, "clients"), exist_ok=True)
 
     # Load and convert to dict
-    train_data = torchvision.datasets.MNIST(
-        root=out_dir, transform=torchvision.transforms.ToTensor(), train=True
-    )
-    test_data = torchvision.datasets.MNIST(
-        root=out_dir, transform=torchvision.transforms.ToTensor(), train=False
-    )
+    train_data = torchvision.datasets.MNIST(root=out_dir, transform=torchvision.transforms.ToTensor(), train=True)
+    test_data = torchvision.datasets.MNIST(root=out_dir, transform=torchvision.transforms.ToTensor(), train=False)
 
     data = {
         "x_train": splitset(train_data.data, n_splits),
